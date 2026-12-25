@@ -109,7 +109,7 @@ export default function CommunityPage() {
         <div className="p-6">
           <h1 className="text-3xl font-bold text-stone-900">c/{community.slug}</h1>
           <p className="mt-2 text-lg text-stone-700">{community.name}</p>
-          <p className="mt-4 text-stone-600">{community.description || "A place for travelers to connect and share local recommendations."}</p>
+          {community.description && <p className="mt-4 text-stone-600">{community.description}</p>}
           <div className="mt-5 flex flex-wrap items-center gap-5 text-sm text-stone-500">
             <span className="flex items-center gap-2">
               <MapPin size={17} />
@@ -130,16 +130,6 @@ export default function CommunityPage() {
         </div>
       </div>
 
-      <section className="mt-8 rounded-2xl border border-stone-200 bg-white p-6">
-        <h2 className="text-xl font-semibold text-stone-900">Explore with other travelers</h2>
-        <p className="mt-3 text-sm leading-7 text-stone-500">
-          Communities bring travelers together around shared places and interests.
-          Travel rooms are where you can join a specific trip and discuss plans with its members.
-        </p>
-        <Link to="/rooms" className="mt-4 inline-flex text-sm font-semibold text-orange-800 hover:text-orange-900">
-          Browse travel rooms →
-        </Link>
-      </section>
     </main>
   );
 }

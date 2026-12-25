@@ -205,7 +205,7 @@ export default function PostCard({ post, onChanged }: Props) {
   }
 
   return (
-    <article id={`post-${post.id}`} className="overflow-hidden border-y border-[#dedbd3] bg-[#fffefa] transition hover:border-stone-300">
+    <article id={`post-${post.id}`} className="overflow-hidden rounded-2xl border border-stone-200 bg-white transition hover:border-stone-300">
       <header className="flex items-center gap-3 p-4 sm:p-5">
         <Link
           to={`/profile/${post.author_id}`}
@@ -395,7 +395,7 @@ export default function PostCard({ post, onChanged }: Props) {
                 onChange={(event) => setCommentText(event.target.value)}
                 maxLength={1000}
                 required
-                placeholder="Add a thoughtful comment..."
+                placeholder="Write a comment..."
                 aria-label="Write a comment"
                 className="min-w-0 flex-1 rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-orange-600"
               />

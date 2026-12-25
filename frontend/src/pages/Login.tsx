@@ -1,8 +1,9 @@
 
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Mail, Lock, Eye, EyeOff, Compass } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import ThemeToggle from "../components/ThemeToggle";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -42,16 +43,15 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-[#faf9f6] flex items-center justify-center px-4 py-10">
+    <div className="relative min-h-screen bg-[#faf9f6] flex items-center justify-center px-4 py-10">
+      <div className="fixed right-4 top-4">
+        <ThemeToggle compact />
+      </div>
       <div className="w-full max-w-md">
 
-        {/* Logo */}
-        <Link to="/" className="flex items-center justify-center gap-2 mb-8">
-          <div className="bg-orange-800 text-white p-2 rounded-xl">
-            <Compass size={25} />
-          </div>
+        <Link to="/" className="mb-8 flex items-center justify-center">
           <span className="text-2xl font-bold text-stone-900">
-            Travel Social
+            Hermes
           </span>
         </Link>
 
@@ -60,11 +60,8 @@ export default function Login() {
 
           <div className="text-center mb-8">
             <h1 className="text-3xl font-bold text-stone-900">
-              Welcome back!
+              Sign in
             </h1>
-            <p className="text-stone-500 mt-2">
-              Sign in to continue your journey.
-            </p>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-5">
@@ -154,7 +151,7 @@ export default function Login() {
           <div className="relative my-7">
             <div className="border-t border-stone-200" />
             <span className="absolute left-1/2 -translate-x-1/2 -top-3 bg-white px-3 text-sm text-stone-400">
-              New to Travel Social?
+              New here?
             </span>
           </div>
 
@@ -165,10 +162,6 @@ export default function Login() {
             Create an account
           </Link>
         </div>
-
-        <p className="text-center text-xs text-stone-400 mt-6">
-          Discover places. Share stories. Find your people.
-        </p>
 
       </div>
     </div>

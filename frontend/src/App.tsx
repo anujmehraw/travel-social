@@ -11,21 +11,23 @@ import Rooms from "./pages/Rooms";
 import RoomPage from "./pages/RoomPage";
 import Chats from "./pages/Chats";
 import Notifications from "./pages/Notifications";
+import Friends from "./pages/Friends";
 import Profile from "./pages/Profile";
 import Saved from "./pages/Saved";
 import CommunityPage from "./pages/CommunityPage";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
+import ThemeToggle from "./components/ThemeToggle";
 
 function NotFound() {
   return (
     <main className="mx-auto max-w-xl px-5 py-24 text-center">
+      <div className="fixed right-4 top-4">
+        <ThemeToggle compact />
+      </div>
       <h1 className="text-3xl font-semibold text-stone-900">
         Page not found
       </h1>
-      <p className="mt-3 text-stone-500">
-        This page doesn't exist yet.
-      </p>
       <a
         href="/"
         className="mt-6 inline-block rounded-xl bg-orange-800 px-5 py-3 text-sm font-medium text-white"
@@ -39,17 +41,13 @@ function NotFound() {
 // Layout for authenticated users
 function AppLayout() {
   return (
-    <div className="min-h-screen bg-[#f7f5ef]">
+    <div className="min-h-screen bg-[#f4f5f7]">
       <Navbar />
 
-      <div className="min-w-0 lg:ml-60">
-        <Outlet />
-
-        <footer className="mt-12 border-t border-[#dedbd3] px-6 py-6 text-xs text-stone-500 sm:px-8">
-          <div className="mx-auto max-w-6xl">
-            Travel Social <span className="mx-2 text-stone-300">/</span> Discover places. Share experiences. Travel together.
-          </div>
-        </footer>
+      <div className="min-w-0 lg:ml-72 lg:pt-14">
+        <div className="min-h-[calc(100vh-4rem)] bg-white lg:min-h-[calc(100vh-3.5rem)]">
+          <Outlet />
+        </div>
       </div>
     </div>
   );
@@ -75,6 +73,7 @@ export default function App() {
               <Route path="/rooms/:roomId" element={<RoomPage />} />
               <Route path="/chats" element={<Chats />} />
               <Route path="/notifications" element={<Notifications />} />
+              <Route path="/friends" element={<Friends />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/profile/:userId" element={<Profile />} />
               <Route path="/saved" element={<Saved />} />

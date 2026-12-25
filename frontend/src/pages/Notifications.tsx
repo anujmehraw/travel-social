@@ -97,7 +97,9 @@ export default function Notifications() {
 
   function openNotification(item: NotificationItem) {
     if (!item.read_at) void markRead(item.id);
-    if (item.kind === "like" || item.kind === "comment") {
+    if (item.kind === "friend_request" || item.kind === "friend_accepted") {
+      navigate("/friends");
+    } else if (item.kind === "like" || item.kind === "comment") {
       navigate(`/?post=${item.entity_id ?? ""}`);
     } else if (item.kind === "direct_message" && item.entity_id) {
       navigate(`/chats?conversation=${item.entity_id}`);
@@ -119,7 +121,6 @@ export default function Notifications() {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold text-stone-900">Notifications</h1>
-          <p className="mt-2 text-sm text-stone-500">Updates from your travel community.</p>
         </div>
         {unreadCount > 0 && (
           <button onClick={() => void markRead()} className="flex items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm text-stone-700 transition hover:bg-stone-50">
@@ -132,14 +133,14 @@ export default function Notifications() {
 
       {invitations.length > 0 && (
         <section className="mt-7">
-          <h2 className="text-lg font-semibold text-stone-900">Travel room invitations</h2>
+          <h2 className="text-lg font-semibold text-stone-900">Invitations</h2>
           <div className="mt-3 space-y-3">
             {invitations.map((invite) => (
               <article key={invite.id} className="flex flex-col gap-3 rounded-2xl border border-orange-200 bg-orange-50/60 p-4 sm:flex-row sm:items-center">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-orange-800"><Compass size={18} /></span>
                 <div className="flex-1">
-                  <p className="font-medium text-stone-900">{invite.rooms?.name ?? "A travel room invited you"}</p>
-                  <p className="mt-1 text-sm text-stone-600">{invite.rooms?.destination ?? "Open the room invitation to join the trip."}</p>
+                  <p className="font-medium text-stone-900">{invite.rooms?.name ?? "Room invitation"}</p>
+                  {invite.rooms?.destination && <p className="mt-1 text-sm text-stone-600">{invite.rooms.destination}</p>}
                 </div>
                 <div className="flex gap-2">
                   <button onClick={() => void respondToInvitation(invite.id, false)} className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50">Decline</button>
@@ -153,7 +154,7 @@ export default function Notifications() {
 
       <section className="mt-7 overflow-hidden rounded-2xl border border-stone-200 bg-white">
         {loading ? (
-          <p className="p-8 text-center text-sm text-stone-500">Loading updates...</p>
+          <p className="p-8 text-center text-sm text-stone-500">Loading...</p>
         ) : notifications.length ? (
           notifications.map((item) => (
             <button
@@ -170,7 +171,7 @@ export default function Notifications() {
             </button>
           ))
         ) : (
-          <p className="p-8 text-center text-sm text-stone-500">You're all caught up. New activity will appear here.</p>
+          <p className="p-8 text-center text-sm text-stone-500">No notifications.</p>
         )}
       </section>
     </main>

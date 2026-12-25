@@ -2,8 +2,7 @@
 @import "tailwindcss";
 
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
+  font-family: Lato, "Helvetica Neue", Arial, sans-serif;
   color: #26231f;
   background: #f7f5ef;
   font-synthesis: none;
@@ -29,7 +28,7 @@ body {
 }
 
 .editorial-title {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: Lato, "Helvetica Neue", Arial, sans-serif;
   letter-spacing: -0.035em;
 }
 
@@ -65,6 +64,207 @@ a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid #c2410c;
+  outline: 2px solid #75477d;
   outline-offset: 2px;
+}
+
+html [class~="bg-orange-800"] {
+  background-color: #512c58;
+}
+
+html [class~="hover:bg-orange-900"]:hover {
+  background-color: #351039;
+}
+
+html [class~="text-orange-900"],
+html [class~="text-orange-800"],
+html [class~="text-orange-700"],
+html [class~="text-orange-600"] {
+  color: #512c58;
+}
+
+html [class~="bg-orange-50"] {
+  background-color: #f6edff;
+}
+
+html [class~="bg-orange-100"] {
+  background-color: #eee3f4;
+}
+
+html [class~="border-orange-200"],
+html [class~="border-orange-300"] {
+  border-color: #d8c3e0;
+}
+
+html [class~="focus:border-orange-600"]:focus,
+html [class~="focus:border-orange-700"]:focus {
+  border-color: #75477d;
+}
+
+html [class~="focus:ring-orange-100"]:focus {
+  --tw-ring-color: #eadcf0;
+}
+
+html.dark {
+  color-scheme: dark;
+  color: #e7e5e4;
+  background: #171614;
+}
+
+html.dark body {
+  background: #171614;
+}
+
+html.dark [class~="bg-white"] {
+  background-color: #211f1c;
+}
+
+html.dark [class~="bg-stone-50"] {
+  background-color: #1e1c19;
+}
+
+html.dark [class~="bg-stone-100"] {
+  background-color: #292622;
+}
+
+html.dark [class~="bg-stone-200"] {
+  background-color: #36332d;
+}
+
+html.dark [class~="bg-[#f4f5f7]"],
+html.dark [class~="bg-[#faf9f6]"] {
+  background-color: #171614;
+}
+
+html.dark [class~="bg-[#fbfaf7]"] {
+  background-color: #1d1b18;
+}
+
+html.dark [class~="text-stone-900"],
+html.dark [class~="text-stone-800"] {
+  color: #f5f5f4;
+}
+
+html.dark [class~="text-stone-700"] {
+  color: #d6d3d1;
+}
+
+html.dark [class~="text-stone-600"] {
+  color: #c4c0bb;
+}
+
+html.dark [class~="text-stone-500"] {
+  color: #a8a29e;
+}
+
+html.dark [class~="text-stone-400"] {
+  color: #8a8580;
+}
+
+html.dark [class~="border-stone-100"] {
+  border-color: #302d28;
+}
+
+html.dark [class~="border-stone-200"],
+html.dark [class~="border-stone-300"],
+html.dark [class~="border-[#dedbd3]"] {
+  border-color: #403d37;
+}
+
+html.dark [class~="text-[#7f3d2e]"] {
+  color: #e9a28a;
+}
+
+html.dark [class~="border-[#a44f38]"] {
+  border-color: #d68a70;
+}
+
+html.dark [class~="bg-orange-100"] {
+  background-color: #3a2940;
+}
+
+html.dark [class~="bg-orange-50"] {
+  background-color: #302335;
+}
+
+html.dark [class~="border-orange-200"],
+html.dark [class~="border-orange-300"] {
+  border-color: #594361;
+}
+
+html.dark [class~="text-orange-900"],
+html.dark [class~="text-orange-800"],
+html.dark [class~="text-orange-700"],
+html.dark [class~="text-orange-600"] {
+  color: #d7b7df;
+}
+
+html.dark [class~="bg-rose-50"],
+html.dark [class~="bg-red-50"] {
+  background-color: #351f1e;
+}
+
+html.dark [class~="bg-amber-50"] {
+  background-color: #352b1a;
+}
+
+html.dark [class~="bg-green-50"],
+html.dark [class~="bg-emerald-50"] {
+  background-color: #1e3026;
+}
+
+html.dark [class~="border-rose-200"],
+html.dark [class~="border-red-200"] {
+  border-color: #603330;
+}
+
+html.dark [class~="text-rose-800"],
+html.dark [class~="text-rose-700"],
+html.dark [class~="text-rose-600"],
+html.dark [class~="text-red-800"],
+html.dark [class~="text-red-700"],
+html.dark [class~="text-red-600"] {
+  color: #f0a09a;
+}
+
+html.dark [class~="text-amber-800"] {
+  color: #eac17e;
+}
+
+html.dark [class~="text-green-800"],
+html.dark [class~="text-emerald-800"] {
+  color: #9cd4ad;
+}
+
+html.dark [class~="hover:bg-stone-50"]:hover {
+  background-color: #292622;
+}
+
+html.dark [class~="hover:bg-stone-100"]:hover {
+  background-color: #36332d;
+}
+
+html.dark [class~="hover:text-stone-900"]:hover {
+  color: #f5f5f4;
+}
+
+html.dark [class~="hover:text-stone-700"]:hover {
+  color: #d6d3d1;
+}
+
+html.dark [class~="hover:text-orange-800"]:hover {
+  color: #f0a48a;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  border-color: #49453e;
+  background-color: #211f1c;
+  color: #f5f5f4;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #8a8580;
 }

@@ -129,12 +129,10 @@ export default function Rooms() {
     <main className="mx-auto max-w-7xl px-4 py-9 sm:px-6">
       <header className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
         <div className="max-w-2xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.15em] text-orange-800">Travel together</p>
-          <h1 className="mt-3 text-4xl font-semibold tracking-tight text-stone-900 sm:text-5xl">Find your next travel crew</h1>
-          <p className="mt-4 leading-7 text-stone-600">Explore real trips, compare plans and meet the people heading to the same place.</p>
+          <h1 className="text-3xl font-semibold tracking-tight text-stone-900">Rooms</h1>
         </div>
         <button onClick={() => setCreating((value) => !value)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-orange-900">
-          <Plus size={18} /> Plan a trip
+          <Plus size={18} /> Create room
         </button>
       </header>
 
@@ -143,7 +141,7 @@ export default function Rooms() {
 
       {creating && (
         <form onSubmit={createRoom} className="mt-7 grid gap-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:grid-cols-2 sm:p-6">
-          <h2 className="text-xl font-semibold text-stone-900 sm:col-span-2">Create a travel room</h2>
+          <h2 className="text-xl font-semibold text-stone-900 sm:col-span-2">New room</h2>
           <label className="text-sm font-medium text-stone-700">Room name
             <input name="name" required maxLength={80} placeholder="A week in the Dolomites" className="mt-1.5 w-full rounded-xl border border-stone-300 px-3 py-2.5 font-normal outline-none focus:border-orange-600" />
           </label>
@@ -205,7 +203,7 @@ export default function Rooms() {
       </section>
 
       <div className="mt-8 flex items-end justify-between">
-        <div><h2 className="text-2xl font-semibold text-stone-900">Trips looking for travelers</h2><p className="mt-1 text-sm text-stone-500">A great trip starts with the right people.</p></div>
+        <div><h2 className="text-2xl font-semibold text-stone-900">Trips</h2></div>
         <span className="text-sm text-stone-500">{roomCountText}</span>
       </div>
 
@@ -242,7 +240,7 @@ export default function Rooms() {
           ))}
         </div>
       ) : (
-        <p className="mt-5 rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-500">No trips match those filters yet. Try another destination or start a room of your own.</p>
+        <p className="mt-5 rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-500">No matching trips. Adjust your filters.</p>
       )}
     </main>
   );

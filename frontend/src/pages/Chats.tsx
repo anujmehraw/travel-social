@@ -150,10 +150,9 @@ export default function Chats() {
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-3xl font-semibold text-stone-900">Messages</h1>
-          <p className="mt-2 text-sm text-stone-500">Share tips and plan together with fellow travelers.</p>
+          <h1 className="text-3xl font-semibold text-stone-900">Chats</h1>
         </div>
-        <Link to="/rooms" className="text-sm font-semibold text-orange-800 hover:text-orange-900">Open your travel room discussions →</Link>
+        <Link to="/rooms" className="text-sm font-semibold text-orange-800 hover:text-orange-900">Rooms →</Link>
       </header>
 
       {error && <p role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</p>}
@@ -165,7 +164,7 @@ export default function Chats() {
             <form onSubmit={startConversation} className="mt-3 flex gap-2">
               <label className="relative min-w-0 flex-1">
                 <UserPlus size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
-                <input value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Start by username" aria-label="Traveler username" required className="w-full rounded-lg border border-stone-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-orange-600" />
+                <input value={username} onChange={(event) => setUsername(event.target.value)} placeholder="@username" aria-label="Username" required className="w-full rounded-lg border border-stone-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-orange-600" />
               </label>
               <button disabled={busy} className="rounded-lg bg-orange-800 px-3 text-xs font-semibold text-white hover:bg-orange-900 disabled:opacity-60">Start</button>
             </form>
@@ -187,13 +186,13 @@ export default function Chats() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-stone-900">{name}</span>
-                    <span className="mt-1 block truncate text-xs text-stone-500">{conversation.last_message ?? "Say hello and start planning."}</span>
+                    <span className="mt-1 block truncate text-xs text-stone-500">{conversation.last_message ?? "No messages yet."}</span>
                   </span>
                 </button>
               );
             })
           ) : (
-            <p className="p-5 text-sm leading-6 text-stone-500">No conversations yet. Start one with a traveler's username above.</p>
+            <p className="p-5 text-sm text-stone-500">No conversations.</p>
           )}
         </aside>
 
@@ -217,8 +216,8 @@ export default function Chats() {
                     <p className="whitespace-pre-wrap">{item.content}</p>
                     <time className={`mt-1 block text-[11px] ${item.sender_id === user?.id ? "text-orange-100" : "text-stone-400"}`}>{new Date(item.created_at).toLocaleString()}</time>
                   </article>
-                )) : (
-                  <p className="m-auto text-center text-sm text-stone-500">No messages yet. Send a friendly hello.</p>
+                )                ) : (
+                  <p className="m-auto text-center text-sm text-stone-500">No messages yet.</p>
                 )}
               </div>
               <form onSubmit={sendMessage} className="flex gap-3 border-t border-stone-200 p-4">
@@ -229,8 +228,7 @@ export default function Chats() {
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
               <span className="flex h-12 w-12 items-center justify-center rounded-full bg-orange-50 text-orange-800"><MessageCircle size={22} /></span>
-              <h2 className="mt-4 font-semibold text-stone-900">Your next connection starts here</h2>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-stone-500">Start a conversation using a Travel Social username, or join a travel room to talk with the whole trip crew.</p>
+              <h2 className="mt-4 font-semibold text-stone-900">Select a conversation</h2>
             </div>
           )}
         </section>

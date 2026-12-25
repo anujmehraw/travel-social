@@ -28,6 +28,43 @@ export type Comment = {
   avatar_url: string | null;
 };
 
+export type FriendshipStatus =
+  | "self"
+  | "friends"
+  | "incoming_pending"
+  | "outgoing_pending"
+  | "none";
+
+export type FriendshipState = {
+  status: FriendshipStatus;
+  request_id: string | null;
+};
+
+export type UserSummary = {
+  user_id: string;
+  username: string;
+  display_name: string;
+  bio: string | null;
+  location: string | null;
+  avatar_url: string | null;
+};
+
+export type DiscoveredUser = UserSummary & {
+  relationship: FriendshipState;
+};
+
+export type FriendEntry = {
+  request_id: string;
+  profile: UserSummary;
+  created_at: string;
+};
+
+export type FriendsResponse = {
+  friends: FriendEntry[];
+  incoming: FriendEntry[];
+  outgoing: FriendEntry[];
+};
+
 export type TravelRoom = {
   id: string;
   creator_id: string;

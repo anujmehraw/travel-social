@@ -45,7 +45,7 @@ export default function CommunityCard({ community }: Props) {
           to={`/communities/${community.slug}`}
           className="mt-5 flex items-center justify-between border-t border-stone-100 pt-4 text-sm font-medium text-orange-800"
         >
-          Explore community
+          Open
           <ArrowUpRight size={17} />
         </Link>
       </div>

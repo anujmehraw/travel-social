@@ -1,4 +1,4 @@
-# Travel Social API
+# Hermes API
 
 The existing Express API verifies Supabase access tokens and uses the caller's
 JWT with Supabase Postgres. Row-level security remains enabled; do not configure

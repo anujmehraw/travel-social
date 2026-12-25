@@ -173,14 +173,14 @@ export default function RoomPage() {
   }
 
   if (loading) {
-    return <main className="mx-auto max-w-5xl px-4 py-12 text-center text-stone-500">Loading trip details...</main>;
+    return <main className="mx-auto max-w-5xl px-4 py-12 text-center text-stone-500">Loading...</main>;
   }
   if (!room) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-16 text-center">
         <h1 className="text-2xl font-semibold text-stone-900">Room unavailable</h1>
         <p role="alert" className="mt-3 text-sm text-stone-600">{error || "This room is private or no longer exists."}</p>
-        <Link to="/rooms" className="mt-5 inline-block text-sm font-semibold text-orange-800">Browse travel rooms</Link>
+        <Link to="/rooms" className="mt-5 inline-block text-sm font-semibold text-orange-800">Rooms</Link>
       </main>
     );
   }
@@ -190,7 +190,7 @@ export default function RoomPage() {
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <Link to="/rooms" className="mb-5 inline-flex items-center gap-2 text-sm text-stone-600 hover:text-orange-800"><ArrowLeft size={16} />All travel rooms</Link>
+      <Link to="/rooms" className="mb-5 inline-flex items-center gap-2 text-sm text-stone-600 hover:text-orange-800"><ArrowLeft size={16} />Rooms</Link>
       {error && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
       {notice && <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
@@ -216,7 +216,7 @@ export default function RoomPage() {
             <div className="flex items-center gap-3 rounded-xl bg-stone-50 p-3"><Users size={18} className="text-orange-800" /><span className="text-sm text-stone-700">{room.members.length} of {room.max_members} travelers</span></div>
             <div className="flex items-center gap-3 rounded-xl bg-stone-50 p-3"><span className="text-base font-semibold text-orange-800">₹</span><span className="text-sm text-stone-700">{room.budget !== null ? `${Number(room.budget).toLocaleString()} estimated per person` : "Budget to be planned"}</span></div>
           </div>
-          <p className="mt-4 text-sm text-stone-500">Organized by {room.creator_profile?.display_name ?? "a Travel Social member"} · @{room.creator_profile?.username ?? "traveler"}</p>
+          <p className="mt-4 text-sm text-stone-500">Organized by {room.creator_profile?.display_name ?? "a Hermes member"} · @{room.creator_profile?.username ?? "traveler"}</p>
         </div>
       </section>
 
@@ -242,7 +242,6 @@ export default function RoomPage() {
           {isMember && (
             <section className="rounded-2xl border border-stone-200 bg-white p-5">
               <h2 className="font-semibold text-stone-900">Invite a traveler</h2>
-              <p className="mt-1 text-xs leading-5 text-stone-500">Enter their Travel Social username.</p>
               <form onSubmit={inviteTraveler} className="mt-3 flex gap-2">
                 <input value={inviteUsername} onChange={(event) => setInviteUsername(event.target.value)} placeholder="@username" required className="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-orange-600" />
                 <button aria-label="Send invitation" className="rounded-lg bg-orange-800 px-3 text-white hover:bg-orange-900"><Send size={16} /></button>
@@ -278,7 +277,6 @@ export default function RoomPage() {
         <section className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white">
           <header className="border-b border-stone-200 p-5">
             <h2 className="font-semibold text-stone-900">Trip discussion</h2>
-            <p className="mt-1 text-sm text-stone-500">Share plans, ask questions and coordinate together.</p>
           </header>
           {isMember ? (
             <>
@@ -288,7 +286,7 @@ export default function RoomPage() {
                     <p>{item.content}</p>
                     <time className={`mt-1 block text-[11px] ${item.author_id === user?.id ? "text-orange-100" : "text-stone-400"}`}>{new Date(item.created_at).toLocaleString()}</time>
                   </article>
-                )) : <p className="m-auto max-w-sm text-center text-sm leading-6 text-stone-500">Start the conversation with your travel crew.</p>}
+                )) : <p className="m-auto max-w-sm text-center text-sm text-stone-500">No messages yet.</p>}
               </div>
               <form onSubmit={sendMessage} className="flex gap-3 border-t border-stone-200 p-4">
                 <input value={message} onChange={(event) => setMessage(event.target.value)} maxLength={2000} placeholder="Write a message..." required className="min-w-0 flex-1 rounded-xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-orange-600" />

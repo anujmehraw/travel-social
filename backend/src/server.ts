@@ -56,12 +56,12 @@ app.use(cors({ origin: process.env.FRONTEND_ORIGIN ?? "http://localhost:5173" })
 app.use(express.json({ limit: "50kb" }));
 
 app.get("/", (_req, res) => {
-  res.send("Travel Social API is running!");
+  res.send("Hermes API is running!");
 });
 
 app.get("/api/hello", (_req, res) => {
   res.json({
-    message: "Hello from the Travel Social backend!",
+    message: "Hello from the Hermes backend!",
     status: "success",
   });
 });
@@ -197,6 +197,8 @@ function throwOnDatabaseError(
       const message = error.message;
       const status = /not found/i.test(message)
         ? 404
+        : /cannot send a friend request to yourself|cannot remove yourself/i.test(message)
+          ? 400
         : /only the room creator|authentication is required|permission/i.test(message)
           ? 403
           : 409;
@@ -512,6 +514,159 @@ app.delete("/api/profiles/:userId/follow", async (req, res) => {
   res.status(204).end();
 });
 
+app.get("/api/users", async (req, res) => {
+  const search = req.query.search;
+  if (search !== undefined && typeof search !== "string") {
+    throw new ApiError(400, "search must be a single string.");
+  }
+  const searchTerm = search?.trim() ?? "";
+  if (searchTerm.length > 80) {
+    throw new ApiError(400, "search must be at most 80 characters.");
+  }
+
+  const supabase = getSupabase(req);
+  const userId = getUserId(req);
+  const { data: profiles, error: profilesError } = await supabase.rpc(
+    "discover_profiles",
+    { search_term: searchTerm }
+  );
+  throwOnDatabaseError(profilesError);
+  type DiscoveredProfile = {
+    user_id: string;
+    username: string;
+    display_name: string;
+    bio: string | null;
+    location: string | null;
+    avatar_url: string | null;
+    cover_url: string | null;
+    interests: string[];
+    created_at: string;
+  };
+  const discoveredProfiles: DiscoveredProfile[] = profiles ?? [];
+  if (!discoveredProfiles.length) {
+    res.json([]);
+    return;
+  }
+
+  const { data: relationships, error: relationshipsError } = await supabase
+    .from("friend_requests")
+    .select("id, requester_id, recipient_id, status")
+    .or(`requester_id.eq.${userId},recipient_id.eq.${userId}`);
+  throwOnDatabaseError(relationshipsError);
+
+  const relationshipByUser = new Map(
+    (relationships ?? []).map((relationship) => [
+      relationship.requester_id === userId
+        ? relationship.recipient_id
+        : relationship.requester_id,
+      relationship,
+    ])
+  );
+  res.json(discoveredProfiles.map((profile) => {
+    const relationship = relationshipByUser.get(profile.user_id);
+    const status = relationship?.status === "accepted"
+      ? "friends"
+      : relationship?.status === "pending"
+        ? relationship.requester_id === userId
+          ? "outgoing_pending"
+          : "incoming_pending"
+        : "none";
+    return {
+      ...profile,
+      relationship: {
+        status,
+        request_id: relationship?.status === "pending" ? relationship.id : null,
+      },
+    };
+  }));
+});
+
+app.get("/api/friends", async (req, res) => {
+  const supabase = getSupabase(req);
+  const userId = getUserId(req);
+  const { data: relationships, error: relationshipsError } = await supabase
+    .from("friend_requests")
+    .select("id, requester_id, recipient_id, status, created_at")
+    .or(`requester_id.eq.${userId},recipient_id.eq.${userId}`)
+    .order("updated_at", { ascending: false });
+  throwOnDatabaseError(relationshipsError);
+
+  const records = relationships ?? [];
+  const profileIds = [...new Set(records.map((record) =>
+    record.requester_id === userId ? record.recipient_id : record.requester_id
+  ))];
+  const { data: profiles, error: profilesError } = profileIds.length
+    ? await supabase
+      .from("profiles")
+      .select("user_id, username, display_name, bio, location, avatar_url")
+      .in("user_id", profileIds)
+    : { data: [], error: null };
+  throwOnDatabaseError(profilesError);
+  const profileById = new Map((profiles ?? []).map((profile) => [profile.user_id, profile]));
+  const entries = records.flatMap((record) => {
+    const profileId = record.requester_id === userId
+      ? record.recipient_id
+      : record.requester_id;
+    const profile = profileById.get(profileId);
+    return profile ? [{ request_id: record.id, profile, created_at: record.created_at }] : [];
+  });
+
+  res.json({
+    friends: entries.filter((entry) =>
+      records.find((record) => record.id === entry.request_id)?.status === "accepted"
+    ),
+    incoming: entries.filter((entry) =>
+      records.find((record) => record.id === entry.request_id)?.status === "pending"
+      && records.find((record) => record.id === entry.request_id)?.recipient_id === userId
+    ),
+    outgoing: entries.filter((entry) =>
+      records.find((record) => record.id === entry.request_id)?.status === "pending"
+      && records.find((record) => record.id === entry.request_id)?.requester_id === userId
+    ),
+  });
+});
+
+app.post("/api/friend-requests", async (req, res) => {
+  const recipientId = requiredString(getBody(req), "recipient_id", 36);
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(recipientId)) {
+    throw new ApiError(400, "recipient_id must be a UUID.");
+  }
+  const { data, error } = await getSupabase(req).rpc("send_friend_request", {
+    target_user_id: recipientId,
+  });
+  throwOnDatabaseError(error);
+  res.status(201).json({ id: data });
+});
+
+app.delete("/api/friend-requests/:requestId", async (req, res) => {
+  const { error } = await getSupabase(req).rpc("cancel_friend_request", {
+    target_request_id: getParam(req, "requestId"),
+  });
+  throwOnDatabaseError(error);
+  res.status(204).end();
+});
+
+app.post("/api/friend-requests/:requestId/respond", async (req, res) => {
+  const accept = getBody(req).accept;
+  if (typeof accept !== "boolean") {
+    throw new ApiError(400, "accept must be a boolean.");
+  }
+  const { error } = await getSupabase(req).rpc("respond_to_friend_request", {
+    target_request_id: getParam(req, "requestId"),
+    accept_request: accept,
+  });
+  throwOnDatabaseError(error);
+  res.status(204).end();
+});
+
+app.delete("/api/friends/:userId", async (req, res) => {
+  const { error } = await getSupabase(req).rpc("remove_friend", {
+    target_user_id: getParam(req, "userId"),
+  });
+  throwOnDatabaseError(error);
+  res.status(204).end();
+});
+
 app.get("/api/posts/:postId", async (req, res) => {
   const { data, error } = await getSupabase(req)
     .from("post_feed")
@@ -707,6 +862,56 @@ app.get("/api/profiles/:userId", async (req, res) => {
       .order("departure_date")
     : { data: [], error: null };
   throwOnDatabaseError(roomsError);
+
+  const viewerId = getUserId(req);
+  const [friendshipsResult, outgoingRequestResult, incomingRequestResult] = await Promise.all([
+    supabase
+      .from("friend_requests")
+      .select("requester_id, recipient_id")
+      .eq("status", "accepted")
+      .or(`requester_id.eq.${userId},recipient_id.eq.${userId}`),
+    supabase
+      .from("friend_requests")
+      .select("id")
+      .eq("requester_id", viewerId)
+      .eq("recipient_id", userId)
+      .eq("status", "pending")
+      .maybeSingle(),
+    supabase
+      .from("friend_requests")
+      .select("id")
+      .eq("requester_id", userId)
+      .eq("recipient_id", viewerId)
+      .eq("status", "pending")
+      .maybeSingle(),
+  ]);
+  throwOnDatabaseError(friendshipsResult.error);
+  throwOnDatabaseError(outgoingRequestResult.error);
+  throwOnDatabaseError(incomingRequestResult.error);
+  const friendIds = (friendshipsResult.data ?? []).map((friendship) =>
+    friendship.requester_id === userId
+      ? friendship.recipient_id
+      : friendship.requester_id
+  );
+  const { data: friendProfiles, error: friendProfilesError } = friendIds.length
+    ? await supabase
+      .from("profiles")
+      .select("user_id, username, display_name, avatar_url, location")
+      .in("user_id", friendIds)
+      .order("display_name")
+    : { data: [], error: null };
+  throwOnDatabaseError(friendProfilesError);
+  const acceptedFriend = friendIds.includes(viewerId);
+  const relationship = userId === viewerId
+    ? { status: "self", request_id: null }
+    : acceptedFriend
+      ? { status: "friends", request_id: null }
+      : outgoingRequestResult.data
+        ? { status: "outgoing_pending", request_id: outgoingRequestResult.data.id }
+        : incomingRequestResult.data
+          ? { status: "incoming_pending", request_id: incomingRequestResult.data.id }
+          : { status: "none", request_id: null };
+
   res.json({
     profile: currentProfile,
     posts: postsResult.data,
@@ -715,6 +920,9 @@ app.get("/api/profiles/:userId", async (req, res) => {
     following_count: followingResult.count ?? 0,
     is_following: Boolean(followResult.data),
     joined_rooms: joinedRooms ?? [],
+    friends: friendProfiles ?? [],
+    friends_count: friendIds.length,
+    relationship,
   });
 });
 

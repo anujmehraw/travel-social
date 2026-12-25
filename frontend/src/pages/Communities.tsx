@@ -103,16 +103,9 @@ export default function Communities() {
     <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
       <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.15em] text-orange-800">
-            Find your people
-          </p>
-          <h1 className="mt-3 text-4xl font-semibold tracking-tight text-stone-900">
-            Explore communities
+          <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
+            Communities
           </h1>
-          <p className="mt-3 max-w-2xl leading-7 text-stone-600">
-            Connect with people who know your city, share recommendations,
-            and plan your next trip together.
-          </p>
         </div>
         <button
           type="button"
@@ -132,10 +125,7 @@ export default function Communities() {
           onSubmit={createCommunity}
           className="mt-7 rounded-2xl border border-stone-200 bg-white p-5 sm:p-7"
         >
-          <h2 className="text-xl font-semibold text-stone-900">Start a community</h2>
-          <p className="mt-1 text-sm text-stone-500">
-            Create a place for travelers to connect around a destination or shared interest.
-          </p>
+          <h2 className="text-xl font-semibold text-stone-900">New community</h2>
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <label className="text-sm font-medium text-stone-700">
               Community name
@@ -184,7 +174,6 @@ export default function Communities() {
                 name="description"
                 maxLength={500}
                 rows={3}
-                placeholder="What brings travelers together in this community?"
                 className="mt-2 w-full resize-y rounded-xl border border-stone-200 px-3 py-2.5 font-normal outline-none focus:border-orange-700"
               />
             </label>
@@ -241,7 +230,7 @@ export default function Communities() {
 
       {!loading && results.length === 0 && (
         <p className="mt-8 rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-500">
-          No communities found. Try another search or create the first one.
+          No communities found.
         </p>
       )}
     </main>

@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   CalendarDays,
-  Compass,
   Eye,
   EyeOff,
   Lock,
@@ -11,6 +10,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import ThemeToggle from "../components/ThemeToggle";
 
 const travelInterests = [
   "Adventure",
@@ -103,25 +103,22 @@ export default function Signup() {
   }
 
   return (
-    <main className="min-h-screen bg-[#faf9f6] px-4 py-10">
+    <main className="relative min-h-screen bg-[#faf9f6] px-4 py-10">
+      <div className="fixed right-4 top-4">
+        <ThemeToggle compact />
+      </div>
       <div className="mx-auto w-full max-w-2xl">
-        <Link to="/" className="mb-8 flex items-center justify-center gap-2">
-          <span className="rounded-xl bg-orange-800 p-2 text-white">
-            <Compass size={25} />
-          </span>
+        <Link to="/" className="mb-8 flex items-center justify-center">
           <span className="text-2xl font-bold text-stone-900">
-            Travel Social
+            Hermes
           </span>
         </Link>
 
         <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
           <header className="mb-8 text-center">
             <h1 className="text-3xl font-bold text-stone-900">
-              Create your traveler profile
+              Sign up
             </h1>
-            <p className="mt-2 text-stone-500">
-              Tell the community a little about you before you set off.
-            </p>
           </header>
 
           <form onSubmit={handleSignup} className="space-y-6">
@@ -218,7 +215,6 @@ export default function Signup() {
                   onChange={(event) => setBio(event.target.value)}
                   maxLength={240}
                   rows={3}
-                  placeholder="What do you love about traveling?"
                   className="mt-2 w-full resize-y rounded-xl border border-stone-300 px-4 py-3 outline-none focus:border-orange-700 focus:ring-2 focus:ring-orange-100"
                 />
               </label>

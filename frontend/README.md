@@ -1,4 +1,4 @@
-# Travel Social frontend
+# Hermes frontend
 
 ## Supabase setup
 

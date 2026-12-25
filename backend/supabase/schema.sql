@@ -229,6 +229,20 @@ create table if not exists public.follows (
   check (follower_id <> following_id)
 );
 
+create table if not exists public.friend_requests (
+  id uuid primary key default gen_random_uuid(),
+  requester_id uuid not null references auth.users (id) on delete cascade,
+  recipient_id uuid not null references auth.users (id) on delete cascade,
+  pair_low uuid generated always as (least(requester_id, recipient_id)) stored,
+  pair_high uuid generated always as (greatest(requester_id, recipient_id)) stored,
+  status text not null default 'pending'
+    check (status in ('pending', 'accepted', 'rejected', 'cancelled')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (pair_low, pair_high),
+  check (requester_id <> recipient_id)
+);
+
 create index if not exists posts_created_at_idx
   on public.posts (created_at desc);
 create index if not exists comments_post_created_at_idx
@@ -239,6 +253,10 @@ create index if not exists room_messages_room_created_at_idx
   on public.room_messages (room_id, created_at);
 create index if not exists follows_following_idx
   on public.follows (following_id);
+create index if not exists friend_requests_requester_status_idx
+  on public.friend_requests (requester_id, status);
+create index if not exists friend_requests_recipient_status_idx
+  on public.friend_requests (recipient_id, status);
 create index if not exists saved_posts_user_created_idx
   on public.saved_posts (user_id, created_at desc);
 create index if not exists room_members_user_idx
@@ -723,6 +741,32 @@ begin
 end;
 $$;
 
+create or replace function public.notify_friend_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' and new.status = 'pending' then
+    insert into public.notifications (user_id, actor_id, kind, entity_id, message)
+    values (new.recipient_id, new.requester_id, 'friend_request', new.id, 'You received a friend request.');
+  elsif tg_op = 'UPDATE' and new.status = 'pending' and old.status <> 'pending' then
+    insert into public.notifications (user_id, actor_id, kind, entity_id, message)
+    values (new.recipient_id, new.requester_id, 'friend_request', new.id, 'You received a friend request.');
+  elsif tg_op = 'UPDATE' and new.status = 'accepted' and old.status <> 'accepted' then
+    insert into public.notifications (user_id, actor_id, kind, entity_id, message)
+    values (new.requester_id, new.recipient_id, 'friend_accepted', new.id, 'Your friend request was accepted.');
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists notify_friend_activity on public.friend_requests;
+create trigger notify_friend_activity
+  after insert or update of status on public.friend_requests
+  for each row execute function public.notify_friend_activity();
+
 drop trigger if exists notify_post_like on public.post_likes;
 create trigger notify_post_like after insert on public.post_likes
 for each row execute function public.notify_social_activity();
@@ -779,10 +823,11 @@ alter table public.room_join_requests enable row level security;
 alter table public.notifications enable row level security;
 alter table public.conversations enable row level security;
 alter table public.direct_messages enable row level security;
+alter table public.friend_requests enable row level security;
 
 alter table public.notifications drop constraint if exists notifications_kind_check;
 alter table public.notifications add constraint notifications_kind_check
-  check (kind in ('like', 'comment', 'follow', 'room_invitation', 'room_join_request', 'room_join_approved', 'direct_message'));
+  check (kind in ('like', 'comment', 'follow', 'room_invitation', 'room_join_request', 'room_join_approved', 'direct_message', 'friend_request', 'friend_accepted'));
 
 drop policy if exists "Authenticated users can read profiles" on public.profiles;
 create policy "Authenticated users can read profiles"
@@ -895,6 +940,7 @@ create policy "Users can read their room memberships"
   on public.room_members for select to authenticated
   using (public.can_view_room(room_id));
 drop policy if exists "Users can join rooms as themselves" on public.room_members;
+drop policy if exists "Room creators can add members" on public.room_members;
 create policy "Room creators can add members"
   on public.room_members for insert to authenticated
   with check (
@@ -1056,3 +1102,191 @@ drop policy if exists "Users can unfollow as themselves" on public.follows;
 create policy "Users can unfollow as themselves"
   on public.follows for delete to authenticated
   using (follower_id = (select auth.uid()));
+
+drop policy if exists "Users can read accepted friendships and their requests" on public.friend_requests;
+create policy "Users can read accepted friendships and their requests"
+  on public.friend_requests for select to authenticated
+  using (
+    status = 'accepted'
+    or requester_id = (select auth.uid())
+    or recipient_id = (select auth.uid())
+  );
+
+create or replace function public.discover_profiles(search_term text default '')
+returns table (
+  user_id uuid,
+  username text,
+  display_name text,
+  bio text,
+  location text,
+  avatar_url text,
+  cover_url text,
+  interests text[],
+  created_at timestamptz
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select
+    p.user_id,
+    p.username,
+    p.display_name,
+    p.bio,
+    p.location,
+    p.avatar_url,
+    p.cover_url,
+    p.interests,
+    p.created_at
+  from public.profiles p
+  where p.user_id <> (select auth.uid())
+    and (
+      nullif(trim(search_term), '') is null
+      or p.username ilike '%' || left(trim(search_term), 80) || '%'
+      or p.display_name ilike '%' || left(trim(search_term), 80) || '%'
+      or coalesce(p.location, '') ilike '%' || left(trim(search_term), 80) || '%'
+    )
+  order by p.created_at desc
+  limit 50;
+$$;
+
+create or replace function public.send_friend_request(target_user_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  actor_id uuid := auth.uid();
+  existing_request public.friend_requests%rowtype;
+  request_id uuid;
+begin
+  if actor_id is null then
+    raise exception 'Authentication is required.';
+  end if;
+  if actor_id = target_user_id then
+    raise exception 'You cannot send a friend request to yourself.';
+  end if;
+
+  select * into existing_request
+  from public.friend_requests fr
+  where fr.pair_low = least(actor_id, target_user_id)
+    and fr.pair_high = greatest(actor_id, target_user_id)
+  for update;
+
+  if found then
+    if existing_request.status = 'accepted' then
+      raise exception 'You are already friends.';
+    elsif existing_request.status = 'pending' then
+      if existing_request.requester_id = actor_id then
+        raise exception 'A friend request is already pending.';
+      end if;
+      raise exception 'This user already sent you a friend request.';
+    end if;
+
+    update public.friend_requests
+    set requester_id = actor_id,
+        recipient_id = target_user_id,
+        status = 'pending',
+        created_at = now(),
+        updated_at = now()
+    where id = existing_request.id
+    returning id into request_id;
+    return request_id;
+  end if;
+
+  insert into public.friend_requests (requester_id, recipient_id)
+  values (actor_id, target_user_id)
+  returning id into request_id;
+  return request_id;
+end;
+$$;
+
+create or replace function public.respond_to_friend_request(
+  target_request_id uuid,
+  accept_request boolean
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication is required.';
+  end if;
+
+  update public.friend_requests
+  set status = case when accept_request then 'accepted' else 'rejected' end,
+      updated_at = now()
+  where id = target_request_id
+    and recipient_id = auth.uid()
+    and status = 'pending';
+  if not found then
+    raise exception 'Pending friend request not found.';
+  end if;
+end;
+$$;
+
+create or replace function public.cancel_friend_request(target_request_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication is required.';
+  end if;
+
+  update public.friend_requests
+  set status = 'cancelled',
+      updated_at = now()
+  where id = target_request_id
+    and requester_id = auth.uid()
+    and status = 'pending';
+  if not found then
+    raise exception 'Pending friend request not found.';
+  end if;
+end;
+$$;
+
+create or replace function public.remove_friend(target_user_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication is required.';
+  end if;
+  if auth.uid() = target_user_id then
+    raise exception 'You cannot remove yourself as a friend.';
+  end if;
+
+  update public.friend_requests
+  set status = 'cancelled',
+      updated_at = now()
+  where pair_low = least(auth.uid(), target_user_id)
+    and pair_high = greatest(auth.uid(), target_user_id)
+    and status = 'accepted';
+  if not found then
+    raise exception 'Friendship not found.';
+  end if;
+end;
+$$;
+
+revoke all on public.friend_requests from anon, authenticated;
+grant select on public.friend_requests to authenticated;
+revoke all on function public.discover_profiles(text) from public;
+grant execute on function public.discover_profiles(text) to authenticated;
+revoke all on function public.send_friend_request(uuid) from public;
+grant execute on function public.send_friend_request(uuid) to authenticated;
+revoke all on function public.respond_to_friend_request(uuid, boolean) from public;
+grant execute on function public.respond_to_friend_request(uuid, boolean) to authenticated;
+revoke all on function public.cancel_friend_request(uuid) from public;
+grant execute on function public.cancel_friend_request(uuid) to authenticated;
+revoke all on function public.remove_friend(uuid) from public;
+grant execute on function public.remove_friend(uuid) to authenticated;

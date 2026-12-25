@@ -47,19 +47,18 @@ export default function Saved() {
           <Bookmark size={23} />
         </span>
         <div>
-          <h1 className="text-3xl font-semibold text-stone-900">Saved stories</h1>
-          <p className="mt-1 text-sm text-stone-500">Keep useful guides and places close at hand.</p>
+          <h1 className="text-3xl font-semibold text-stone-900">Saved</h1>
         </div>
       </div>
 
       {error && <p role="alert" className="mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</p>}
       <div className="mt-7 space-y-6">
         {loading ? (
-          <p className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-500">Loading saved stories...</p>
+          <p className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-500">Loading...</p>
         ) : posts.length ? (
           posts.map((post) => <PostCard key={post.id} post={post} onChanged={() => void loadSavedPosts()} />)
         ) : (
-          <p className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-500">Saved stories will appear here.</p>
+          <p className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-500">No saved posts.</p>
         )}
       </div>
     </main>

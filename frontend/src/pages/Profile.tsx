@@ -2,8 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { CalendarDays, Camera, MapPin, Pencil, Users } from "lucide-react";
 import { useAuth } from "../auth";
-import type { Post, TravelRoom } from "../data";
+import type { FriendshipState, Post, TravelRoom, UserSummary } from "../data";
 import PostCard from "../components/PostCard";
+import FriendActions from "../components/FriendActions";
 import { apiRequest } from "../lib/api";
 import { uploadImage } from "../lib/uploads";
 
@@ -27,6 +28,9 @@ type ProfileResponse = {
   following_count: number;
   is_following: boolean;
   joined_rooms: TravelRoom[];
+  friends: Pick<UserSummary, "user_id" | "username" | "display_name" | "avatar_url" | "location">[];
+  friends_count: number;
+  relationship: FriendshipState;
 };
 
 export default function Profile() {
@@ -161,7 +165,18 @@ export default function Profile() {
     );
   }
 
-  const { profile, posts, posts_count, followers_count, following_count, joined_rooms, is_following } = profileData;
+  const {
+    profile,
+    posts,
+    posts_count,
+    followers_count,
+    following_count,
+    joined_rooms,
+    is_following,
+    friends,
+    friends_count,
+    relationship,
+  } = profileData;
   const upcomingTrips = joined_rooms.filter((room) => room.departure_date && room.departure_date >= new Date().toISOString().slice(0, 10));
 
   return (
@@ -185,8 +200,13 @@ export default function Profile() {
                 <Pencil size={16} /> {editing ? "Close editor" : "Edit profile"}
               </button>
             ) : (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Link to={`/chats?username=${encodeURIComponent(profile.username)}`} className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold text-stone-800 transition hover:bg-stone-50">Message</Link>
+                <FriendActions
+                  userId={profile.user_id}
+                  relationship={relationship}
+                  onChanged={loadProfile}
+                />
                 <button onClick={toggleFollow} disabled={saving} className={`rounded-xl px-5 py-2.5 text-sm font-semibold transition disabled:opacity-60 ${is_following ? "border border-stone-300 text-stone-800 hover:bg-stone-50" : "bg-orange-800 text-white hover:bg-orange-900"}`}>
                   {is_following ? "Following" : "Follow"}
                 </button>
@@ -253,6 +273,37 @@ export default function Profile() {
         </form>
       )}
 
+      <section className="mt-8" aria-label="Friends">
+        <h2 className="text-xl font-semibold text-stone-900">
+          Friends <span className="ml-1 text-base font-normal text-stone-500">{friends_count}</span>
+        </h2>
+        {friends.length ? (
+          <div className="mt-3 grid gap-x-6 sm:grid-cols-2">
+            {friends.map((friend) => (
+              <Link
+                key={friend.user_id}
+                to={`/profile/${friend.user_id}`}
+                className="flex items-center gap-3 border-b border-stone-200 py-3 hover:text-orange-800"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-orange-100 text-xs font-semibold text-orange-900">
+                  {friend.avatar_url
+                    ? <img src={friend.avatar_url} alt="" className="h-full w-full object-cover" />
+                    : friend.display_name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase()}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-stone-900">{friend.display_name}</span>
+                  <span className="block truncate text-xs text-stone-500">@{friend.username}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2 border-b border-stone-200 py-4 text-sm text-stone-500">
+            No friends yet.
+          </p>
+        )}
+      </section>
+
       {joined_rooms.length > 0 && (
         <section className="mt-8">
           <h2 className="flex items-center gap-2 text-xl font-semibold text-stone-900"><Users size={20} />Joined travel rooms</h2>
@@ -280,11 +331,11 @@ export default function Profile() {
       )}
 
       <section className="mt-9">
-        <h2 className="flex items-center gap-2 text-2xl font-semibold text-stone-900"><Camera size={22} />Travel stories</h2>
+        <h2 className="flex items-center gap-2 text-2xl font-semibold text-stone-900"><Camera size={22} />Posts</h2>
         <div className="mt-5 space-y-6">
           {posts.length ? posts.map((post) => <PostCard key={post.id} post={post} onChanged={() => void loadProfile()} />) : (
             <p className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
-              {isOwnProfile ? "Your travel stories will show up here." : "This traveler hasn't posted yet."}
+              {isOwnProfile ? "No posts yet." : "No posts."}
             </p>
           )}
         </div>
