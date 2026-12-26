@@ -41,7 +41,7 @@ function NotFound() {
 // Layout for authenticated users
 function AppLayout() {
   return (
-    <div className="min-h-screen bg-[#f4f5f7]">
+    <div className="min-h-screen bg-[#f4f5f7] pb-16 lg:pb-0">
       <Navbar />
 
       <div className="min-w-0 lg:ml-72 lg:pt-14">

@@ -41,7 +41,7 @@ Except for `/` and `/api/hello`, routes below require
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` / `POST` | `/api/posts` | List recent posts / create a post (`content`, optional `location`, `image_url`) |
+| `GET` / `POST` | `/api/posts` | List recent posts / create a post (`content`, optional `location`, `image_url`, `community_id`) |
 | `GET` / `PUT` / `DELETE` | `/api/posts/:postId` | Read a post / edit or delete your own |
 | `GET` / `POST` | `/api/posts/:postId/comments` | List comments / add a comment |
 | `PUT` / `DELETE` | `/api/posts/:postId/comments/:commentId` | Edit or delete your own comment |
@@ -62,8 +62,10 @@ Except for `/` and `/api/hello`, routes below require
 | `GET` | `/api/rooms/:roomId/requests` | List pending room requests (creator only) |
 | `POST` | `/api/rooms/:roomId/requests/:requestId/respond` | Approve or reject a request (`approve`; creator only) |
 | `GET` / `PATCH` | `/api/notifications`, `/api/notifications/read` | List notifications or mark one/all read |
-| `GET` / `POST` | `/api/communities` | List communities / create one (`name`, `slug`, `city`, optional `description`, `image_url`) |
-| `GET` | `/api/communities/:slug` | Read a community by its URL slug |
+| `GET` / `POST` | `/api/communities` | List communities / create one (`name`, `slug`, `city`, optional `description`, `image_url`, `is_private`) |
+| `GET` | `/api/communities/:slug` | Read a community by its URL slug, membership state, and member count |
+| `GET` | `/api/communities/:communityId/posts` | List the latest visible community posts |
+| `POST` / `DELETE` | `/api/communities/:communityId/membership` | Join or leave a community |
 
 Room discovery accepts `destination`, `category`, `minBudget`, `maxBudget`,
 `earliest`, and `latest` query parameters. Private room discovery returns
@@ -71,10 +73,16 @@ limited trip-card metadata; room details, members, and discussions are limited
 to invited users, members, and the room creator. The database functions
 serialize joins and approvals and enforce capacity.
 
+Community posts use the existing `posts` table and are visible in community
+feeds only when the community is public or the caller is a member. Authors can
+edit or delete their own posts; community owners, admins, and moderators can
+delete posts. Community membership and post visibility are enforced by RLS.
+
 ## Image storage
 
-Profile photos, cover photos, post photos, and room covers are uploaded to the
-public `travel-social` Supabase Storage bucket. Uploads are limited to 5 MB and
-JPEG, PNG, WebP, or GIF. Storage policies restrict writes/deletes to the
-authenticated user's folder; public read access is necessary to display image
-URLs. Database records store only the resulting URL.
+Profile photos, cover photos, public post photos, and room covers use the
+public `travel-social` Supabase Storage bucket. Private community post images
+use the private `community-private-images` bucket and are signed for authorized
+members when returned by the API. Uploads are limited to 5 MB and JPEG, PNG,
+WebP, or GIF. RLS restricts private image reads and uploads to community
+members.

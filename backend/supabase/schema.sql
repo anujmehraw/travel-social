@@ -13,6 +13,19 @@ set public = excluded.public,
     file_size_limit = excluded.file_size_limit,
     allowed_mime_types = excluded.allowed_mime_types;
 
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'community-private-images',
+  'community-private-images',
+  false,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+)
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
 drop policy if exists "Public travel social images are readable" on storage.objects;
 create policy "Public travel social images are readable"
   on storage.objects for select to public
@@ -65,22 +78,81 @@ alter table public.profiles add column if not exists interests text[] not null d
 
 create table if not exists public.communities (
   id uuid primary key default gen_random_uuid(),
-  creator_id uuid not null references auth.users (id) on delete cascade,
+  creator_id uuid references auth.users (id) on delete cascade,
   slug text not null unique
     check (char_length(slug) between 1 and 60 and slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
   name text not null check (char_length(name) between 1 and 80),
   city text not null check (char_length(city) between 1 and 120),
   description text check (description is null or char_length(description) <= 500),
   image_url text,
+  is_private boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.communities alter column creator_id drop not null;
+alter table public.communities add column if not exists is_private boolean not null default false;
 
 create index if not exists communities_created_at_idx
   on public.communities (created_at desc);
 
+create table if not exists public.community_members (
+  community_id uuid not null references public.communities (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  role text not null default 'member' check (role in ('owner', 'admin', 'moderator', 'member')),
+  created_at timestamptz not null default now(),
+  primary key (community_id, user_id)
+);
+
+create index if not exists community_members_user_id_idx
+  on public.community_members (user_id, community_id);
+
+insert into public.community_members (community_id, user_id, role)
+select id, creator_id, 'owner'
+from public.communities
+where creator_id is not null
+on conflict (community_id, user_id) do nothing;
+
+create or replace function public.add_community_creator_as_owner()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.creator_id is not null then
+    insert into public.community_members (community_id, user_id, role)
+    values (new.id, new.creator_id, 'owner')
+    on conflict (community_id, user_id) do nothing;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists add_community_creator_as_owner on public.communities;
+create trigger add_community_creator_as_owner
+  after insert on public.communities
+  for each row execute function public.add_community_creator_as_owner();
+
+insert into public.communities (creator_id, slug, name, city, description, image_url)
+values
+  (null, 'bhopal-community', 'Bhopal Community', 'Bhopal, Madhya Pradesh',
+    'Discover local places, hidden cafés, lakes, and weekend plans.',
+    'https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=900&q=85'),
+  (null, 'delhi-travelers', 'Delhi Travelers', 'Delhi, India',
+    'Explore the capital through local experiences and food.',
+    'https://images.unsplash.com/photo-1587474260584-136574528ed5?auto=format&fit=crop&w=900&q=85'),
+  (null, 'mountain-explorers', 'Mountain Explorers', 'Himachal Pradesh',
+    'Trekking routes, mountain stays, and practical travel tips.',
+    'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=900&q=85'),
+  (null, 'weekend-explorers', 'Weekend Explorers', 'Across India',
+    'Find short trips, travel companions, and nearby escapes.',
+    'https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=900&q=85')
+on conflict (slug) do nothing;
+
 create table if not exists public.posts (
   id uuid primary key default gen_random_uuid(),
   author_id uuid not null references auth.users (id) on delete cascade,
+  community_id uuid references public.communities (id) on delete cascade,
   content text not null check (char_length(content) between 1 and 2000),
   location text check (location is null or char_length(location) <= 120),
   image_url text,
@@ -89,6 +161,113 @@ create table if not exists public.posts (
 );
 
 alter table public.posts add column if not exists updated_at timestamptz not null default now();
+alter table public.posts add column if not exists community_id uuid references public.communities (id) on delete cascade;
+alter table public.posts drop constraint if exists posts_private_image_matches_community;
+alter table public.posts add constraint posts_private_image_matches_community
+  check (
+    image_url is null
+    or image_url not like 'private-community-images:%'
+    or (
+      community_id is not null
+      and split_part(
+        substring(image_url from length('private-community-images:') + 1),
+        '/',
+        2
+      ) = community_id::text
+    )
+  );
+
+create index if not exists posts_community_created_at_idx
+  on public.posts (community_id, created_at desc)
+  where community_id is not null;
+
+create or replace function public.is_community_member(target_community_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.community_members cm
+    where cm.community_id = target_community_id
+      and cm.user_id = (select auth.uid())
+  );
+$$;
+
+create or replace function public.is_community_moderator(target_community_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.community_members cm
+    where cm.community_id = target_community_id
+      and cm.user_id = (select auth.uid())
+      and cm.role in ('owner', 'admin', 'moderator')
+  );
+$$;
+
+create or replace function public.can_view_community_post(target_post_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.posts p
+    left join public.communities c on c.id = p.community_id
+    where p.id = target_post_id
+      and (
+        p.community_id is null
+        or coalesce(c.is_private, false) = false
+        or public.is_community_member(p.community_id)
+      )
+  );
+$$;
+
+create or replace function public.community_member_count(target_community_id uuid)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::integer
+  from public.community_members cm
+  where cm.community_id = target_community_id;
+$$;
+
+drop policy if exists "Community members can read private post images" on storage.objects;
+create policy "Community members can read private post images"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'community-private-images'
+    and (storage.foldername(name))[2] ~ '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$'
+    and public.is_community_member(((storage.foldername(name))[2])::uuid)
+  );
+drop policy if exists "Community members can upload private post images" on storage.objects;
+create policy "Community members can upload private post images"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'community-private-images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and (storage.foldername(name))[2] ~ '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$'
+    and public.is_community_member(((storage.foldername(name))[2])::uuid)
+  );
+drop policy if exists "Users can delete their own private post images" on storage.objects;
+create policy "Users can delete their own private post images"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'community-private-images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
 
 create table if not exists public.comments (
   id uuid primary key default gen_random_uuid(),
@@ -358,9 +537,13 @@ select
   exists (
     select 1 from public.saved_posts s
     where s.post_id = p.id and s.user_id = (select auth.uid())
-  ) as saved_by_me
+  ) as saved_by_me,
+  p.community_id,
+  c.name as community_name,
+  c.slug as community_slug
 from public.posts p
-left join public.profiles pr on pr.user_id = p.author_id;
+left join public.profiles pr on pr.user_id = p.author_id
+left join public.communities c on c.id = p.community_id;
 
 create or replace view public.comment_feed
 with (security_invoker = true)
@@ -809,6 +992,7 @@ create trigger add_room_creator_as_member
 
 alter table public.profiles enable row level security;
 alter table public.communities enable row level security;
+alter table public.community_members enable row level security;
 alter table public.posts enable row level security;
 alter table public.comments enable row level security;
 alter table public.post_likes enable row level security;
@@ -850,47 +1034,94 @@ create policy "Users can create communities as themselves"
   on public.communities for insert to authenticated
   with check (creator_id = (select auth.uid()));
 
+drop policy if exists "Users can read their community memberships" on public.community_members;
+create policy "Users can read their community memberships"
+  on public.community_members for select to authenticated
+  using (user_id = (select auth.uid()));
+drop policy if exists "Users can join communities as members" on public.community_members;
+create policy "Users can join communities as members"
+  on public.community_members for insert to authenticated
+  with check (user_id = (select auth.uid()) and role = 'member');
+drop policy if exists "Users can leave communities" on public.community_members;
+create policy "Users can leave communities"
+  on public.community_members for delete to authenticated
+  using (user_id = (select auth.uid()) and role <> 'owner');
+
 drop policy if exists "Authenticated users can read posts" on public.posts;
 create policy "Authenticated users can read posts"
-  on public.posts for select to authenticated using (true);
+  on public.posts for select to authenticated
+  using (public.can_view_community_post(id));
 drop policy if exists "Users can create their own posts" on public.posts;
 create policy "Users can create their own posts"
   on public.posts for insert to authenticated
-  with check (author_id = (select auth.uid()));
+  with check (
+    author_id = (select auth.uid())
+    and (community_id is null or public.is_community_member(community_id))
+  );
 drop policy if exists "Users can update their own posts" on public.posts;
 create policy "Users can update their own posts"
   on public.posts for update to authenticated
-  using (author_id = (select auth.uid()))
-  with check (author_id = (select auth.uid()));
+  using (
+    author_id = (select auth.uid())
+    and (community_id is null or public.is_community_member(community_id))
+  )
+  with check (
+    author_id = (select auth.uid())
+    and (community_id is null or public.is_community_member(community_id))
+  );
 drop policy if exists "Users can delete their own posts" on public.posts;
 create policy "Users can delete their own posts"
   on public.posts for delete to authenticated
-  using (author_id = (select auth.uid()));
+  using (
+    author_id = (select auth.uid())
+    or (community_id is not null and public.is_community_moderator(community_id))
+  );
 
 drop policy if exists "Authenticated users can read comments" on public.comments;
 create policy "Authenticated users can read comments"
-  on public.comments for select to authenticated using (true);
+  on public.comments for select to authenticated
+  using (public.can_view_community_post(post_id));
 drop policy if exists "Users can comment as themselves" on public.comments;
 create policy "Users can comment as themselves"
   on public.comments for insert to authenticated
-  with check (author_id = (select auth.uid()));
+  with check (
+    author_id = (select auth.uid())
+    and public.can_view_community_post(post_id)
+  );
 drop policy if exists "Users can update their own comments" on public.comments;
 create policy "Users can update their own comments"
   on public.comments for update to authenticated
-  using (author_id = (select auth.uid()))
-  with check (author_id = (select auth.uid()));
+  using (author_id = (select auth.uid()) and public.can_view_community_post(post_id))
+  with check (author_id = (select auth.uid()) and public.can_view_community_post(post_id));
 drop policy if exists "Users can delete their own comments" on public.comments;
-create policy "Users can delete their own comments"
+drop policy if exists "Authors, post owners, and moderators can delete comments" on public.comments;
+create policy "Authors, post owners, and moderators can delete comments"
   on public.comments for delete to authenticated
-  using (author_id = (select auth.uid()));
+  using (
+    (author_id = (select auth.uid()) and public.can_view_community_post(post_id))
+    or exists (
+      select 1
+      from public.posts p
+      where p.id = comments.post_id
+        and p.author_id = (select auth.uid())
+    )
+    or exists (
+      select 1
+      from public.posts p
+      where p.id = comments.post_id
+        and p.community_id is not null
+        and public.is_community_moderator(p.community_id)
+    )
+  );
 
 drop policy if exists "Authenticated users can read post likes" on public.post_likes;
 create policy "Authenticated users can read post likes"
-  on public.post_likes for select to authenticated using (true);
+  on public.post_likes for select to authenticated
+  using (public.can_view_community_post(post_id));
 drop policy if exists "Users can like posts as themselves" on public.post_likes;
 create policy "Users can like posts as themselves"
   on public.post_likes for insert to authenticated
-  with check (user_id = (select auth.uid()));
+  with check (user_id = (select auth.uid()) and public.can_view_community_post(post_id));
 drop policy if exists "Users can remove their own post likes" on public.post_likes;
 create policy "Users can remove their own post likes"
   on public.post_likes for delete to authenticated
@@ -899,11 +1130,11 @@ create policy "Users can remove their own post likes"
 drop policy if exists "Users can read their saved posts" on public.saved_posts;
 create policy "Users can read their saved posts"
   on public.saved_posts for select to authenticated
-  using (user_id = (select auth.uid()));
+  using (user_id = (select auth.uid()) and public.can_view_community_post(post_id));
 drop policy if exists "Users can save posts as themselves" on public.saved_posts;
 create policy "Users can save posts as themselves"
   on public.saved_posts for insert to authenticated
-  with check (user_id = (select auth.uid()));
+  with check (user_id = (select auth.uid()) and public.can_view_community_post(post_id));
 drop policy if exists "Users can unsave their posts" on public.saved_posts;
 create policy "Users can unsave their posts"
   on public.saved_posts for delete to authenticated
@@ -1280,6 +1511,8 @@ $$;
 
 revoke all on public.friend_requests from anon, authenticated;
 grant select on public.friend_requests to authenticated;
+grant select, insert, delete on public.community_members to authenticated;
+grant select, insert, update, delete on public.posts to authenticated;
 revoke all on function public.discover_profiles(text) from public;
 grant execute on function public.discover_profiles(text) to authenticated;
 revoke all on function public.send_friend_request(uuid) from public;
@@ -1290,3 +1523,12 @@ revoke all on function public.cancel_friend_request(uuid) from public;
 grant execute on function public.cancel_friend_request(uuid) to authenticated;
 revoke all on function public.remove_friend(uuid) from public;
 grant execute on function public.remove_friend(uuid) to authenticated;
+revoke all on function public.add_community_creator_as_owner() from public;
+revoke all on function public.is_community_member(uuid) from public;
+revoke all on function public.is_community_moderator(uuid) from public;
+revoke all on function public.can_view_community_post(uuid) from public;
+revoke all on function public.community_member_count(uuid) from public;
+grant execute on function public.is_community_member(uuid) to authenticated;
+grant execute on function public.is_community_moderator(uuid) to authenticated;
+grant execute on function public.can_view_community_post(uuid) to authenticated;
+grant execute on function public.community_member_count(uuid) to authenticated;

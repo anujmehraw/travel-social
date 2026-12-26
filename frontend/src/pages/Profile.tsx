@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { CalendarDays, Camera, MapPin, Pencil, Users } from "lucide-react";
+import { CalendarDays, Camera, ImagePlus, MapPin, Pencil, Plus, Users } from "lucide-react";
 import { useAuth } from "../auth";
 import type { FriendshipState, Post, TravelRoom, UserSummary } from "../data";
 import PostCard from "../components/PostCard";
@@ -41,6 +41,12 @@ export default function Profile() {
   const [profileData, setProfileData] = useState<ProfileResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
+  const [showPostComposer, setShowPostComposer] = useState(false);
+  const [creatingPost, setCreatingPost] = useState(false);
+  const [postContent, setPostContent] = useState("");
+  const [postLocation, setPostLocation] = useState("");
+  const [postImage, setPostImage] = useState<File | null>(null);
+  const postSubmitting = useRef(false);
   const [saving, setSaving] = useState(false);
   const [imageUploading, setImageUploading] = useState(false);
   const [error, setError] = useState("");
@@ -151,6 +157,35 @@ export default function Profile() {
     }
   }
 
+  async function createPost(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedContent = postContent.trim();
+    if (!trimmedContent || creatingPost || postSubmitting.current) return;
+    postSubmitting.current = true;
+    setCreatingPost(true);
+    setError("");
+    try {
+      await apiRequest<void>("/api/posts", {
+        method: "POST",
+        body: JSON.stringify({
+          content: trimmedContent,
+          location: postLocation.trim() || null,
+          image_url: postImage ? await uploadImage(postImage, "posts") : null,
+        }),
+      });
+      setPostContent("");
+      setPostLocation("");
+      setPostImage(null);
+      setShowPostComposer(false);
+      await loadProfile();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not publish your post.");
+    } finally {
+      postSubmitting.current = false;
+      setCreatingPost(false);
+    }
+  }
+
   if (loading || profileData?.profile.user_id !== userId) {
     return <main className="mx-auto max-w-5xl px-4 py-12 text-center text-stone-500">Loading profile...</main>;
   }
@@ -177,7 +212,9 @@ export default function Profile() {
     friends_count,
     relationship,
   } = profileData;
-  const upcomingTrips = joined_rooms.filter((room) => room.departure_date && room.departure_date >= new Date().toISOString().slice(0, 10));
+  const today = new Date().toISOString().slice(0, 10);
+  const upcomingTrips = joined_rooms.filter((room) => room.departure_date && room.departure_date >= today);
+  const otherRooms = joined_rooms.filter((room) => !room.departure_date || room.departure_date < today);
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
@@ -304,11 +341,11 @@ export default function Profile() {
         )}
       </section>
 
-      {joined_rooms.length > 0 && (
+      {otherRooms.length > 0 && (
         <section className="mt-8">
-          <h2 className="flex items-center gap-2 text-xl font-semibold text-stone-900"><Users size={20} />Joined travel rooms</h2>
+          <h2 className="flex items-center gap-2 text-xl font-semibold text-stone-900"><Users size={20} />Travel rooms</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {joined_rooms.map((room) => (
+            {otherRooms.map((room) => (
               <Link key={room.id} to={`/rooms/${room.id}`} className="flex items-center justify-between rounded-xl border border-stone-200 bg-white p-4 transition hover:border-orange-300 hover:shadow-sm">
                 <span><span className="block font-medium text-stone-900">{room.name}</span><span className="mt-1 block text-sm text-stone-500">{room.destination} · {room.departure_date ?? "Dates to be planned"}</span></span>
                 <span className="text-orange-800">→</span>
@@ -331,7 +368,56 @@ export default function Profile() {
       )}
 
       <section className="mt-9">
-        <h2 className="flex items-center gap-2 text-2xl font-semibold text-stone-900"><Camera size={22} />Posts</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-xl font-semibold text-stone-900"><Camera size={20} />Posts</h2>
+          {isOwnProfile && (
+            <button
+              type="button"
+              onClick={() => setShowPostComposer((visible) => !visible)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-800 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-900"
+            >
+              <Plus size={17} /> Create post
+            </button>
+          )}
+        </div>
+        {showPostComposer && isOwnProfile && (
+          <form onSubmit={createPost} className="mt-4 space-y-3 rounded-2xl border border-stone-200 bg-white p-4 sm:p-5">
+            <textarea
+              value={postContent}
+              onChange={(event) => setPostContent(event.target.value)}
+              placeholder="Share a travel moment..."
+              maxLength={2000}
+              required
+              rows={4}
+              className="w-full resize-y rounded-xl border border-stone-200 px-4 py-3 text-sm leading-6 outline-none focus:border-orange-600"
+            />
+            <input
+              value={postLocation}
+              onChange={(event) => setPostLocation(event.target.value)}
+              maxLength={120}
+              placeholder="Place (optional)"
+              aria-label="Post location"
+              className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-orange-600"
+            />
+            <label className="block text-sm text-stone-600">
+              <span className="mb-2 flex items-center gap-2"><ImagePlus size={17} /> Photo (optional)</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={(event) => setPostImage(event.target.files?.[0] ?? null)}
+                className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-orange-900"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowPostComposer(false)} className="min-h-11 rounded-lg px-4 text-sm text-stone-600 hover:bg-stone-100">
+                Cancel
+              </button>
+              <button disabled={creatingPost || !postContent.trim()} className="min-h-11 rounded-lg bg-orange-800 px-5 text-sm font-semibold text-white hover:bg-orange-900 disabled:opacity-60">
+                {creatingPost ? "Publishing..." : "Publish"}
+              </button>
+            </div>
+          </form>
+        )}
         <div className="mt-5 space-y-6">
           {posts.length ? posts.map((post) => <PostCard key={post.id} post={post} onChanged={() => void loadProfile()} />) : (
             <p className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">

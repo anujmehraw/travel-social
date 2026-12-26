@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, Plus, Search } from "lucide-react";
 import { useAuth } from "../auth";
@@ -19,6 +19,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const postSubmitting = useRef(false);
 
   const loadPosts = useCallback(async () => {
     try {
@@ -70,14 +71,16 @@ export default function Home() {
 
   async function createPost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!content.trim()) return;
+    const trimmedContent = content.trim();
+    if (!trimmedContent || saving || postSubmitting.current) return;
+    postSubmitting.current = true;
     setSaving(true);
     setError("");
     try {
-      await apiRequest<Post>("/api/posts", {
+      await apiRequest<void>("/api/posts", {
         method: "POST",
         body: JSON.stringify({
-          content: content.trim(),
+          content: trimmedContent,
           location: location.trim() || null,
           image_url: imageFile
             ? await uploadImage(imageFile, "posts")
@@ -92,6 +95,7 @@ export default function Home() {
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not publish your story.");
     } finally {
+      postSubmitting.current = false;
       setSaving(false);
     }
   }
@@ -104,6 +108,7 @@ export default function Home() {
             <h1 className="text-2xl font-bold tracking-tight text-stone-900">Feed</h1>
           </div>
           <button
+            type="button"
             onClick={() => setShowComposer((visible) => !visible)}
             className="flex items-center justify-center gap-2 rounded-xl bg-orange-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-900"
           >
@@ -115,7 +120,9 @@ export default function Home() {
           <form onSubmit={createPost} className="mt-4 space-y-3 rounded-2xl border border-stone-200 bg-white p-5">
             <div className="flex items-center gap-3">
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-100 font-semibold text-orange-900">
-                {(user?.user_metadata?.full_name as string | undefined)?.charAt(0)?.toUpperCase() ?? "T"}
+                {typeof user?.user_metadata?.full_name === "string"
+                  ? user.user_metadata.full_name.charAt(0).toUpperCase()
+                  : "T"}
               </span>
               <div>
                 <h3 className="font-semibold text-stone-900">Create post</h3>
@@ -201,7 +208,7 @@ export default function Home() {
         </div>
       </section>
 
-      <aside className="space-y-5">
+      <aside className="hidden space-y-5 xl:block">
         <div className="rounded-2xl border border-stone-200 bg-white p-5">
           <h2 className="font-semibold text-stone-900">Explore</h2>
           <div className="mt-4 space-y-3">

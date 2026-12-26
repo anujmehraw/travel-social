@@ -187,25 +187,22 @@ export default function Rooms() {
       )}
 
       <section className="mt-8 rounded-2xl border border-stone-200 bg-white p-4 sm:p-5" aria-label="Filter travel rooms">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-7">
           <label className="relative sm:col-span-2 lg:col-span-1">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
-            <input value={destination} onChange={(event) => setDestination(event.target.value)} placeholder="Destination" className="w-full rounded-xl border border-stone-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-orange-600" />
+            <input value={destination} onChange={(event) => setDestination(event.target.value)} placeholder="Destination" className="w-full min-w-0 rounded-xl border border-stone-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-orange-600" />
           </label>
-          <select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Filter by travel category" className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-700 outline-none focus:border-orange-600">
+          <select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Filter by travel category" className="min-w-0 rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-700 outline-none focus:border-orange-600">
             <option value="">All categories</option>{categories.map((item) => <option key={item}>{item}</option>)}
           </select>
-          <input type="number" min="0" value={minBudget} onChange={(event) => setMinBudget(event.target.value)} placeholder="Min budget" aria-label="Minimum budget" className="rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-orange-600" />
-          <input type="number" min="0" value={maxBudget} onChange={(event) => setMaxBudget(event.target.value)} placeholder="Max budget" aria-label="Maximum budget" className="rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-orange-600" />
-          <input type="date" value={earliest} onChange={(event) => setEarliest(event.target.value)} aria-label="Departing on or after" className="rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-orange-600" />
-          <input type="date" value={latest} onChange={(event) => setLatest(event.target.value)} aria-label="Departing on or before" className="rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-orange-600" />
+          <input type="number" min="0" value={minBudget} onChange={(event) => setMinBudget(event.target.value)} placeholder="Min budget" aria-label="Minimum budget" className="min-w-0 rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-orange-600" />
+          <input type="number" min="0" value={maxBudget} onChange={(event) => setMaxBudget(event.target.value)} placeholder="Max budget" aria-label="Maximum budget" className="min-w-0 rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-orange-600" />
+          <input type="date" value={earliest} onChange={(event) => setEarliest(event.target.value)} aria-label="Departing on or after" className="min-w-0 rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-orange-600" />
+          <input type="date" value={latest} onChange={(event) => setLatest(event.target.value)} aria-label="Departing on or before" className="min-w-0 rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-orange-600" />
         </div>
       </section>
 
-      <div className="mt-8 flex items-end justify-between">
-        <div><h2 className="text-2xl font-semibold text-stone-900">Trips</h2></div>
-        <span className="text-sm text-stone-500">{roomCountText}</span>
-      </div>
+      <p className="mt-8 text-right text-sm text-stone-500">{roomCountText}</p>
 
       {loading ? (
         <p className="mt-5 rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-500">Finding trips...</p>

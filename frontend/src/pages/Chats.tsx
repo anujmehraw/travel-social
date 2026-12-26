@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { MessageCircle, Search, Send, UserPlus } from "lucide-react";
+import { ChevronLeft, MessageCircle, Search, Send, UserPlus } from "lucide-react";
 import { useAuth } from "../auth";
 import { apiRequest } from "../lib/api";
 
@@ -64,7 +64,9 @@ export default function Chats() {
           setConversations(items);
           const nextId = requestedConversationId && items.some((item) => item.id === requestedConversationId)
             ? requestedConversationId
-            : items[0]?.id ?? null;
+            : window.matchMedia("(min-width: 768px)").matches
+              ? items[0]?.id ?? null
+              : null;
           setSelectedId(nextId);
           setError("");
         }
@@ -146,6 +148,13 @@ export default function Chats() {
     navigate(`/chats?conversation=${id}`, { replace: true });
   }
 
+  function closeSelectedConversation() {
+    setSelectedId(null);
+    setMessages([]);
+    setLoadedConversationId(null);
+    navigate("/chats", { replace: true });
+  }
+
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -157,10 +166,9 @@ export default function Chats() {
 
       {error && <p role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</p>}
 
-      <section className="mt-7 grid min-h-[620px] overflow-hidden rounded-2xl border border-stone-200 bg-white md:grid-cols-[320px_minmax(0,1fr)]">
-        <aside className="border-b border-stone-200 md:border-b-0 md:border-r">
+      <section className="mt-7 grid min-h-[calc(100dvh-9rem)] overflow-hidden rounded-2xl border border-stone-200 bg-white md:min-h-[620px] md:grid-cols-[320px_minmax(0,1fr)]">
+        <aside className={`${selectedConversation ? "hidden md:block" : ""} border-b border-stone-200 md:border-b-0 md:border-r`}>
           <div className="border-b border-stone-200 p-4">
-            <h2 className="font-semibold text-stone-900">Direct conversations</h2>
             <form onSubmit={startConversation} className="mt-3 flex gap-2">
               <label className="relative min-w-0 flex-1">
                 <UserPlus size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
@@ -196,10 +204,18 @@ export default function Chats() {
           )}
         </aside>
 
-        <section className="flex min-h-[450px] flex-col">
+        <section className={`${selectedConversation ? "flex" : "hidden md:flex"} min-h-[calc(100dvh-10rem)] flex-col md:min-h-[450px]`}>
           {selectedConversation ? (
             <>
-              <header className="flex items-center gap-3 border-b border-stone-200 p-4">
+              <header className="flex items-center gap-3 border-b border-stone-200 p-3 sm:p-4">
+                <button
+                  type="button"
+                  onClick={closeSelectedConversation}
+                  aria-label="Back to conversations"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-stone-600 hover:bg-stone-100 md:hidden"
+                >
+                  <ChevronLeft size={22} />
+                </button>
                 <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-orange-100 font-semibold text-orange-900">
                   {selectedConversation.peer_avatar_url ? <img src={selectedConversation.peer_avatar_url} alt="" className="h-full w-full object-cover" /> : (selectedConversation.peer_display_name || "T").charAt(0)}
                 </span>

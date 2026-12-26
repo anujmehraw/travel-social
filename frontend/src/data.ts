@@ -5,6 +5,9 @@ export type Post = {
   content: string;
   location: string | null;
   image_url: string | null;
+  community_id?: string | null;
+  community_name?: string | null;
+  community_slug?: string | null;
   created_at: string;
   updated_at: string;
   username: string | null;
@@ -94,12 +97,17 @@ export type Community = {
   city: string;
   description: string;
   image: string;
+  is_private?: boolean;
+  is_member?: boolean;
+  membership_role?: string | null;
+  member_count?: number;
 };
 
 export type CommunityRecord = Omit<Community, "image"> & {
-  creator_id: string;
+  creator_id: string | null;
   image_url: string | null;
   created_at: string;
+  is_private?: boolean;
 };
 
 export function toCommunity(record: CommunityRecord): Community {
@@ -110,6 +118,10 @@ export function toCommunity(record: CommunityRecord): Community {
     city: record.city,
     description: record.description,
     image: record.image_url ?? "",
+    is_private: record.is_private ?? false,
+    is_member: record.is_member ?? false,
+    membership_role: record.membership_role ?? null,
+    member_count: record.member_count,
   };
 }
 

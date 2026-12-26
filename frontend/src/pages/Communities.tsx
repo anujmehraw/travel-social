@@ -84,6 +84,7 @@ export default function Communities() {
           city: form.get("city"),
           description: form.get("description"),
           image_url: imageUrl,
+          is_private: form.get("is_private") === "on",
         }),
       });
       const created = toCommunity(record);
@@ -176,6 +177,15 @@ export default function Communities() {
                 rows={3}
                 className="mt-2 w-full resize-y rounded-xl border border-stone-200 px-3 py-2.5 font-normal outline-none focus:border-orange-700"
               />
+            </label>
+            <label className="flex items-start gap-3 text-sm text-stone-700 sm:col-span-2">
+              <input name="is_private" type="checkbox" className="mt-1 accent-orange-800" />
+              <span>
+                Private community
+                <span className="block text-xs font-normal text-stone-500">
+                  Only members can view its posts.
+                </span>
+              </span>
             </label>
             <label className="text-sm font-medium text-stone-700 sm:col-span-2">
               Cover image (optional)

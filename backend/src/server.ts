@@ -47,6 +47,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 5000);
+const privateCommunityImagePrefix = "private-community-images:";
 
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
   throw new Error("PORT must be a valid TCP port.");
@@ -171,6 +172,64 @@ function optionalUrl(body: Record<string, unknown>, key: string): string | null 
   return value;
 }
 
+function optionalPostImage(body: Record<string, unknown>, key: string): string | null {
+  const value = optionalString(body, key, 2048);
+  if (!value) {
+    return null;
+  }
+  if (value.startsWith(privateCommunityImagePrefix)) {
+    const path = value.slice(privateCommunityImagePrefix.length);
+    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\.(?:jpg|png|webp|gif)$/i.test(path)) {
+      throw new ApiError(400, `${key} must be a valid private community image path.`);
+    }
+    return value;
+  }
+  return optionalUrl(body, key);
+}
+
+function optionalUuid(body: Record<string, unknown>, key: string): string | null {
+  const value = body[key];
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+  if (typeof value !== "string" ||
+    !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value)) {
+    throw new ApiError(400, `${key} must be a UUID.`);
+  }
+  return value;
+}
+
+async function signPrivateCommunityImages<T extends { image_url: string | null }>(
+  req: Request,
+  posts: T[] | null
+): Promise<T[]> {
+  return Promise.all((posts ?? []).map(async (post) => {
+    if (!post.image_url?.startsWith(privateCommunityImagePrefix)) {
+      return post;
+    }
+    const path = post.image_url.slice(privateCommunityImagePrefix.length);
+    const { data, error } = await getSupabase(req)
+      .storage
+      .from("community-private-images")
+      .createSignedUrl(path, 900);
+    if (error || !data?.signedUrl) {
+      throw new ApiError(403, "You do not have permission to view this community image.");
+    }
+    return { ...post, image_url: data.signedUrl };
+  }));
+}
+
+function optionalBoolean(body: Record<string, unknown>, key: string): boolean | undefined {
+  const value = body[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "boolean") {
+    throw new ApiError(400, `${key} must be a boolean.`);
+  }
+  return value;
+}
+
 function throwOnDatabaseError(
   error: { code?: string; message: string } | null
 ): void {
@@ -215,24 +274,47 @@ app.get("/api/posts", async (req, res) => {
     .order("created_at", { ascending: false })
     .limit(50);
   throwOnDatabaseError(error);
-  res.json(data);
+  res.json(await signPrivateCommunityImages(req, data));
 });
 
 app.post("/api/posts", async (req, res) => {
   const body = getBody(req);
+  const communityId = optionalUuid(body, "community_id");
+  const supabase = getSupabase(req);
+  if (communityId) {
+    const { data: membership, error: membershipError } = await supabase
+      .from("community_members")
+      .select("community_id")
+      .eq("community_id", communityId)
+      .eq("user_id", getUserId(req))
+      .maybeSingle();
+    throwOnDatabaseError(membershipError);
+    if (!membership) {
+      throw new ApiError(403, "Join this community before posting.");
+    }
+  }
   const post = {
     author_id: getUserId(req),
+    community_id: communityId,
     content: requiredString(body, "content", 2000),
     location: optionalString(body, "location", 120),
-    image_url: optionalUrl(body, "image_url"),
+    image_url: optionalPostImage(body, "image_url"),
   };
-  const { data, error } = await getSupabase(req)
+  const { error } = await supabase
     .from("posts")
-    .insert(post)
-    .select()
-    .single();
+    .insert(post);
+  if (error?.code === "42501") {
+    const isRlsRejection = error.message.toLowerCase().includes("row-level security");
+    const databaseReason = isRlsRejection
+      ? "The posts INSERT policy rejected this row. Verify auth.uid() matches the post author and the community membership is current."
+      : "The authenticated database role lacks permission for the post operation. Apply the current backend/supabase/schema.sql grants.";
+    throw new ApiError(
+      403,
+      databaseReason
+    );
+  }
   throwOnDatabaseError(error);
-  res.status(201).json(data);
+  res.status(204).end();
 });
 
 app.get("/api/posts/:postId/comments", async (req, res) => {
@@ -247,7 +329,8 @@ app.get("/api/posts/:postId/comments", async (req, res) => {
 });
 
 app.post("/api/posts/:postId/comments", async (req, res) => {
-  const { data, error } = await getSupabase(req)
+  const supabase = getSupabase(req);
+  const { data: inserted, error } = await supabase
     .from("comments")
     .insert({
       post_id: getParam(req, "postId"),
@@ -257,6 +340,12 @@ app.post("/api/posts/:postId/comments", async (req, res) => {
     .select()
     .single();
   throwOnDatabaseError(error);
+  const { data, error: feedError } = await supabase
+    .from("comment_feed")
+    .select("*")
+    .eq("id", inserted.id)
+    .single();
+  throwOnDatabaseError(feedError);
   res.status(201).json(data);
 });
 
@@ -320,7 +409,8 @@ app.get("/api/saved-posts", async (req, res) => {
     .in("id", postIds);
   throwOnDatabaseError(postsError);
   const byId = new Map((posts ?? []).map((post) => [post.id, post]));
-  res.json(postIds.map((id) => byId.get(id)).filter((post) => post !== undefined));
+  const orderedPosts = postIds.map((id) => byId.get(id)).filter((post) => post !== undefined);
+  res.json(await signPrivateCommunityImages(req, orderedPosts));
 });
 
 app.post("/api/posts/:postId/save", async (req, res) => {
@@ -677,7 +767,8 @@ app.get("/api/posts/:postId", async (req, res) => {
   if (!data) {
     throw new ApiError(404, "Post not found.");
   }
-  res.json(data);
+  const [postWithSignedImage] = await signPrivateCommunityImages(req, [data]);
+  res.json(postWithSignedImage);
 });
 
 app.put("/api/posts/:postId", async (req, res) => {
@@ -692,7 +783,7 @@ app.put("/api/posts/:postId", async (req, res) => {
     updates.location = optionalString(body, "location", 120);
   }
   if (body.image_url !== undefined) {
-    updates.image_url = optionalUrl(body, "image_url");
+    updates.image_url = optionalPostImage(body, "image_url");
   }
   if (Object.keys(updates).length === 1) {
     throw new ApiError(400, "Provide at least one post field to update.");
@@ -716,7 +807,6 @@ app.delete("/api/posts/:postId", async (req, res) => {
     .from("posts")
     .delete()
     .eq("id", getParam(req, "postId"))
-    .eq("author_id", getUserId(req))
     .select("id")
     .maybeSingle();
   throwOnDatabaseError(error);
@@ -751,7 +841,6 @@ app.delete("/api/posts/:postId/comments/:commentId", async (req, res) => {
     .delete()
     .eq("id", getParam(req, "commentId"))
     .eq("post_id", getParam(req, "postId"))
-    .eq("author_id", getUserId(req))
     .select("id")
     .maybeSingle();
   throwOnDatabaseError(error);
@@ -914,7 +1003,7 @@ app.get("/api/profiles/:userId", async (req, res) => {
 
   res.json({
     profile: currentProfile,
-    posts: postsResult.data,
+    posts: await signPrivateCommunityImages(req, postsResult.data),
     posts_count: postCountResult.count ?? 0,
     followers_count: followersResult.count ?? 0,
     following_count: followingResult.count ?? 0,
@@ -960,13 +1049,26 @@ app.put("/api/profile", async (req, res) => {
 });
 
 app.get("/api/communities", async (req, res) => {
-  const { data, error } = await getSupabase(req)
+  const supabase = getSupabase(req);
+  const { data, error } = await supabase
     .from("communities")
     .select("*")
     .order("created_at", { ascending: false })
     .limit(100);
   throwOnDatabaseError(error);
-  res.json(data ?? []);
+  const { data: memberships, error: membershipError } = await supabase
+    .from("community_members")
+    .select("community_id, role")
+    .eq("user_id", getUserId(req));
+  throwOnDatabaseError(membershipError);
+  const membershipByCommunity = new Map(
+    (memberships ?? []).map((membership) => [membership.community_id, membership.role])
+  );
+  res.json((data ?? []).map((community) => ({
+    ...community,
+    is_member: membershipByCommunity.has(community.id),
+    membership_role: membershipByCommunity.get(community.id) ?? null,
+  })));
 });
 
 app.get("/api/communities/:slug", async (req, res) => {
@@ -974,7 +1076,8 @@ app.get("/api/communities/:slug", async (req, res) => {
   if (!slug || Array.isArray(slug) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
     throw new ApiError(400, "A valid community slug is required.");
   }
-  const { data, error } = await getSupabase(req)
+  const supabase = getSupabase(req);
+  const { data, error } = await supabase
     .from("communities")
     .select("*")
     .eq("slug", slug)
@@ -983,7 +1086,68 @@ app.get("/api/communities/:slug", async (req, res) => {
   if (!data) {
     throw new ApiError(404, "Community not found.");
   }
-  res.json(data);
+  const [{ data: membership, error: membershipError }, { data: memberCount, error: countError }] =
+    await Promise.all([
+      supabase
+        .from("community_members")
+        .select("role")
+        .eq("community_id", data.id)
+        .eq("user_id", getUserId(req))
+        .maybeSingle(),
+      supabase.rpc("community_member_count", { target_community_id: data.id }),
+    ]);
+  throwOnDatabaseError(membershipError);
+  throwOnDatabaseError(countError);
+  res.json({
+    ...data,
+    is_member: Boolean(membership),
+    membership_role: membership?.role ?? null,
+    member_count: memberCount ?? 0,
+  });
+});
+
+app.get("/api/communities/:communityId/posts", async (req, res) => {
+  const { data, error } = await getSupabase(req)
+    .from("post_feed")
+    .select("*")
+    .eq("community_id", getParam(req, "communityId"))
+    .order("created_at", { ascending: false })
+    .limit(50);
+  throwOnDatabaseError(error);
+  res.json(await signPrivateCommunityImages(req, data));
+});
+
+app.post("/api/communities/:communityId/membership", async (req, res) => {
+  const { error } = await getSupabase(req)
+    .from("community_members")
+    .upsert(
+      { community_id: getParam(req, "communityId"), user_id: getUserId(req), role: "member" },
+      { onConflict: "community_id,user_id", ignoreDuplicates: true }
+    );
+  throwOnDatabaseError(error);
+  res.status(204).end();
+});
+
+app.delete("/api/communities/:communityId/membership", async (req, res) => {
+  const supabase = getSupabase(req);
+  const communityId = getParam(req, "communityId");
+  const { data: membership, error: membershipError } = await supabase
+    .from("community_members")
+    .select("role")
+    .eq("community_id", communityId)
+    .eq("user_id", getUserId(req))
+    .maybeSingle();
+  throwOnDatabaseError(membershipError);
+  if (membership?.role === "owner") {
+    throw new ApiError(403, "Community owners cannot leave their own community.");
+  }
+  const { error } = await supabase
+    .from("community_members")
+    .delete()
+    .eq("community_id", communityId)
+    .eq("user_id", getUserId(req));
+  throwOnDatabaseError(error);
+  res.status(204).end();
 });
 
 app.post("/api/communities", async (req, res) => {
@@ -992,6 +1156,7 @@ app.post("/api/communities", async (req, res) => {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
     throw new ApiError(400, "slug must contain lowercase letters, numbers, and single hyphens.");
   }
+  const isPrivate = optionalBoolean(body, "is_private") ?? false;
   const { data, error } = await getSupabase(req)
     .from("communities")
     .insert({
@@ -1001,6 +1166,7 @@ app.post("/api/communities", async (req, res) => {
       city: requiredString(body, "city", 120),
       description: optionalString(body, "description", 500),
       image_url: optionalUrl(body, "image_url"),
+      is_private: isPrivate,
     })
     .select()
     .single();

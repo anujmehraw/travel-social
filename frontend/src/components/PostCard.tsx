@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   Bookmark,
@@ -16,6 +16,7 @@ import { apiRequest } from "../lib/api";
 type Props = {
   post: Post;
   onChanged?: () => void;
+  canModerate?: boolean;
 };
 
 function initials(name: string) {
@@ -32,10 +33,12 @@ function formatDate(value: string) {
     month: "short",
     day: "numeric",
     year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   });
 }
 
-export default function PostCard({ post, onChanged }: Props) {
+export default function PostCard({ post, onChanged, canModerate = false }: Props) {
   const { user } = useAuth();
   const [liked, setLiked] = useState(post.liked_by_me);
   const [likeCount, setLikeCount] = useState(post.like_count);
@@ -52,7 +55,9 @@ export default function PostCard({ post, onChanged }: Props) {
   const [editCommentText, setEditCommentText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const commentSubmitting = useRef(false);
   const isAuthor = user?.id === post.author_id;
+  const canDelete = isAuthor || canModerate;
   const authorName = post.display_name || post.username || "Traveler";
 
   async function toggleLike() {
@@ -105,13 +110,15 @@ export default function PostCard({ post, onChanged }: Props) {
 
   async function submitComment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!commentText.trim()) return;
+    const trimmedComment = commentText.trim();
+    if (!trimmedComment || busy || commentSubmitting.current) return;
+    commentSubmitting.current = true;
     setBusy(true);
     setError("");
     try {
       const comment = await apiRequest<Comment>(`/api/posts/${post.id}/comments`, {
         method: "POST",
-        body: JSON.stringify({ content: commentText.trim() }),
+        body: JSON.stringify({ content: trimmedComment }),
       });
       setComments((existing) => [...existing, comment]);
       setCommentText("");
@@ -120,6 +127,7 @@ export default function PostCard({ post, onChanged }: Props) {
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not add your comment.");
     } finally {
+      commentSubmitting.current = false;
       setBusy(false);
     }
   }
@@ -143,7 +151,7 @@ export default function PostCard({ post, onChanged }: Props) {
   }
 
   async function deletePost() {
-    if (!window.confirm("Delete this travel story? This cannot be undone.")) return;
+    if (!window.confirm("Delete this post? This cannot be undone.")) return;
     setBusy(true);
     setError("");
     try {
@@ -225,17 +233,22 @@ export default function PostCard({ post, onChanged }: Props) {
           </Link>
           <p className="truncate text-xs text-stone-500">
             @{post.username || "traveler"} · {formatDate(post.created_at)}
+            {post.community_slug && (
+              <> · <Link to={`/communities/${post.community_slug}`} className="hover:text-orange-800">c/{post.community_slug}</Link></>
+            )}
           </p>
         </div>
-        {isAuthor && (
+        {canDelete && (
           <div className="flex gap-1">
-            <button
-              onClick={() => setEditingPost((editing) => !editing)}
-              aria-label="Edit post"
-              className="rounded-lg p-2 text-stone-500 hover:bg-stone-100 hover:text-orange-800"
-            >
-              <Pencil size={17} />
-            </button>
+            {isAuthor && (
+              <button
+                onClick={() => setEditingPost((editing) => !editing)}
+                aria-label="Edit post"
+                className="rounded-lg p-2 text-stone-500 hover:bg-stone-100 hover:text-orange-800"
+              >
+                <Pencil size={17} />
+              </button>
+            )}
             <button
               onClick={deletePost}
               disabled={busy}
@@ -342,6 +355,7 @@ export default function PostCard({ post, onChanged }: Props) {
               {comments.map((comment) => {
                 const commentAuthor = comment.display_name || comment.username || "Traveler";
                 const ownsComment = comment.author_id === user?.id;
+                const canDeleteComment = ownsComment || isAuthor || canModerate;
                 return (
                   <div key={comment.id} className="flex gap-3">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-stone-100 text-xs font-medium text-stone-700">
@@ -368,17 +382,18 @@ export default function PostCard({ post, onChanged }: Props) {
                       ) : (
                         <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-stone-600">{comment.content}</p>
                       )}
-                      {ownsComment && editingComment !== comment.id && (
+                      {canDeleteComment && editingComment !== comment.id && (
                         <div className="mt-1 flex gap-3">
-                          <button
+                          {ownsComment && <button
                             onClick={() => {
                               setEditingComment(comment.id);
                               setEditCommentText(comment.content);
                             }}
+                            disabled={busy}
                             className="text-xs text-stone-500 hover:text-orange-800"
                           >
                             Edit
-                          </button>
+                          </button>}
                           <button onClick={() => deleteComment(comment.id)} disabled={busy} className="text-xs text-stone-500 hover:text-rose-700">
                             Delete
                           </button>

@@ -94,6 +94,14 @@ export default function Navbar() {
     </nav>
   );
 
+  const mobileLinks = [
+    { label: "Home", to: "/", icon: House, end: true },
+    { label: "Discover", to: "/discover", icon: Compass, end: false },
+    { label: "Communities", to: "/communities", icon: Users, end: false },
+    { label: "Chats", to: "/chats", icon: MessageCircle, end: false },
+    { label: "Profile", to: "/profile", icon: UserRound, end: false },
+  ];
+
   return (
     <>
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-16 flex-col items-center bg-[#351039] py-4 lg:flex">
@@ -182,7 +190,7 @@ export default function Navbar() {
           <button
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label="Toggle navigation"
-            className="rounded-lg p-2 text-stone-700 hover:bg-stone-100"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100"
           >
             {mobileOpen ? <X size={23} /> : <Menu size={23} />}
           </button>
@@ -235,6 +243,28 @@ export default function Navbar() {
           </aside>
         </div>
       )}
+
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-5 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        {mobileLinks.map(({ label, to, icon: Icon, end }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            aria-label={label}
+            className={({ isActive }) =>
+              `flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium ${
+                isActive ? "text-orange-800" : "text-stone-500"
+              }`
+            }
+          >
+            <Icon size={20} strokeWidth={1.8} />
+            <span className="truncate">{label}</span>
+          </NavLink>
+        ))}
+      </nav>
     </>
   );
 }
