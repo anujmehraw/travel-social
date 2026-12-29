@@ -49,10 +49,13 @@ export default function Login() {
       </div>
       <div className="w-full max-w-md">
 
-        <Link to="/" className="mb-8 flex items-center justify-center">
-          <span className="text-2xl font-bold text-stone-900">
-            Hermes
-          </span>
+        <Link to="/" className="mb-8 flex items-center justify-center gap-3">
+          <img
+            src="/silver-h-flight-emblem.png"
+            alt=""
+            className="h-12 w-12 object-contain"
+          />
+          <span className="text-2xl font-bold text-stone-900">Hermes</span>
         </Link>
 
         {/* Login Card */}

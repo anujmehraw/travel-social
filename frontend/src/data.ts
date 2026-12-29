@@ -101,6 +101,10 @@ export type Community = {
   is_member?: boolean;
   membership_role?: string | null;
   member_count?: number;
+  category?: string | null;
+  tags?: string[];
+  rules?: string | null;
+  theme_color?: string;
 };
 
 export type CommunityRecord = Omit<Community, "image"> & {
@@ -122,6 +126,10 @@ export function toCommunity(record: CommunityRecord): Community {
     is_member: record.is_member ?? false,
     membership_role: record.membership_role ?? null,
     member_count: record.member_count,
+    category: record.category ?? null,
+    tags: record.tags ?? [],
+    rules: record.rules ?? null,
+    theme_color: record.theme_color ?? "#512c58",
   };
 }
 

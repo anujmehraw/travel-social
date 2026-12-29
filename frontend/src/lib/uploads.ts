@@ -3,16 +3,29 @@ import { supabase } from "./supabase";
 const bucket = "travel-social";
 const privateCommunityBucket = "community-private-images";
 const maxImageSize = 5 * 1024 * 1024;
-const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const imageTypes: Record<string, { type: string; extension: string }> = {
+  jpg: { type: "image/jpeg", extension: "jpg" },
+  jpeg: { type: "image/jpeg", extension: "jpg" },
+  png: { type: "image/png", extension: "png" },
+  webp: { type: "image/webp", extension: "webp" },
+  gif: { type: "image/gif", extension: "gif" },
+};
 const privateImagePrefix = "private-community-images:";
 
-function validateImage(file: File) {
-  if (!allowedTypes.has(file.type)) {
+function getImageFormat(file: File) {
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const format = imageTypes[extension];
+  const fileType = file.type.toLowerCase() === "image/jpg" ? "image/jpeg" : file.type.toLowerCase();
+  if (!format || (fileType && fileType !== format.type)) {
     throw new Error("Choose a JPEG, PNG, WebP, or GIF image.");
   }
   if (file.size > maxImageSize) {
     throw new Error("Images must be 5 MB or smaller.");
   }
+  if (file.size === 0) {
+    throw new Error("The selected image is empty. Choose another image.");
+  }
+  return format;
 }
 
 async function getUploadUserId(): Promise<string> {
@@ -27,17 +40,13 @@ async function getUploadUserId(): Promise<string> {
   return userId;
 }
 
-function getImageExtension(file: File) {
-  return file.type.split("/")[1].replace("jpeg", "jpg");
-}
-
 export async function uploadImage(file: File, folder: string): Promise<string> {
-  validateImage(file);
+  const format = getImageFormat(file);
   const userId = await getUploadUserId();
 
-  const path = `${userId}/${folder}/${crypto.randomUUID()}.${getImageExtension(file)}`;
+  const path = `${userId}/${folder}/${crypto.randomUUID()}.${format.extension}`;
   const { error } = await supabase.storage.from(bucket).upload(path, file, {
-    contentType: file.type,
+    contentType: format.type,
     upsert: false,
   });
   if (error) {
@@ -47,11 +56,11 @@ export async function uploadImage(file: File, folder: string): Promise<string> {
 }
 
 export async function uploadPrivateCommunityImage(file: File, communityId: string): Promise<string> {
-  validateImage(file);
+  const format = getImageFormat(file);
   const userId = await getUploadUserId();
-  const path = `${userId}/${communityId}/${crypto.randomUUID()}.${getImageExtension(file)}`;
+  const path = `${userId}/${communityId}/${crypto.randomUUID()}.${format.extension}`;
   const { error } = await supabase.storage.from(privateCommunityBucket).upload(path, file, {
-    contentType: file.type,
+    contentType: format.type,
     upsert: false,
   });
   if (error) {

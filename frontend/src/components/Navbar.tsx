@@ -108,9 +108,13 @@ export default function Navbar() {
         <Link
           to="/"
           aria-label="Hermes home"
-          className="mb-7 flex h-9 w-9 items-center justify-center rounded-lg bg-[#f6edff] text-lg font-bold text-[#421b4a]"
+          className="mb-7 flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg"
         >
-          H
+          <img
+            src="/silver-h-flight-emblem.png"
+            alt="Hermes"
+            className="h-full w-full object-contain"
+          />
         </Link>
 
         <nav aria-label="Main navigation" className="flex flex-1 flex-col items-center gap-2">
@@ -123,9 +127,10 @@ export default function Navbar() {
                 key={label}
                 to={to}
                 aria-label={label}
-                title={label}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex h-10 w-10 items-center justify-center rounded-lg transition ${
+                data-tooltip={label}
+                data-tooltip-position="right"
+                className={`icon-tooltip flex h-10 w-10 items-center justify-center rounded-lg transition ${
                   isActive
                     ? "bg-white/15 text-white"
                     : "text-white/65 hover:bg-white/10 hover:text-white"
@@ -140,8 +145,9 @@ export default function Navbar() {
         <Link
           to="/profile"
           aria-label="Your profile"
-          title="Your profile"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white"
+          data-tooltip="Your profile"
+          data-tooltip-position="right"
+          className="icon-tooltip flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white"
         >
           <UserRound size={18} />
         </Link>
@@ -150,7 +156,6 @@ export default function Navbar() {
       <aside className="fixed inset-y-0 left-16 z-30 hidden w-56 flex-col bg-[#512c58] px-4 py-5 text-white lg:flex">
         <div className="mb-8 flex items-center justify-between px-2">
           <span className="text-lg font-semibold tracking-tight">Hermes</span>
-          <span className="text-xs text-white/55">{activeSection.label}</span>
         </div>
         <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wider text-white/55">
           {activeSection.label}
@@ -161,13 +166,10 @@ export default function Navbar() {
         </div>
       </aside>
 
-      <header className="fixed left-0 right-0 top-0 z-30 hidden h-14 items-center gap-5 bg-[#351039] px-5 text-white lg:flex lg:left-[288px]">
-        <Link to="/" className="text-sm font-semibold tracking-wide text-white/90">
-          HERMES
-        </Link>
+      <header className="fixed left-0 right-0 top-0 z-30 hidden h-14 items-center bg-[#351039] px-5 text-white lg:left-[288px] lg:flex">
         <Link
           to="/discover"
-          className="flex h-9 w-full max-w-xl items-center gap-3 rounded-md border border-white/15 bg-white/10 px-3 text-sm text-white/65 transition hover:bg-white/15"
+          className="absolute left-1/2 top-1/2 flex h-9 w-[min(70%,36rem)] -translate-x-1/2 -translate-y-1/2 items-center gap-3 rounded-md border border-white/15 bg-white/10 px-3 text-sm text-white/65 transition hover:bg-white/15"
         >
           <Compass size={16} />
           Search people, communities, and places
@@ -175,22 +177,28 @@ export default function Navbar() {
         <Link
           to="/profile"
           aria-label="Your profile"
-          className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f6edff] text-sm font-semibold text-[#421b4a]"
+          data-tooltip="Your profile"
+          className="icon-tooltip ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f6edff] text-sm font-semibold text-[#421b4a]"
         >
           <UserRound size={17} />
         </Link>
       </header>
 
       <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-stone-200 bg-white px-4 lg:hidden">
-        <NavLink to="/" className="text-xl font-bold tracking-tight text-stone-900">
-          Hermes
+        <NavLink to="/" aria-label="Hermes home" className="flex h-10 w-10 overflow-hidden rounded-lg">
+          <img
+            src="/silver-h-flight-emblem.png"
+            alt="Hermes"
+            className="h-full w-full object-contain"
+          />
         </NavLink>
         <div className="flex items-center gap-2">
           <ThemeToggle compact />
           <button
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label="Toggle navigation"
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100"
+            data-tooltip={mobileOpen ? "Close navigation" : "Open navigation"}
+            className="icon-tooltip flex min-h-11 min-w-11 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100"
           >
             {mobileOpen ? <X size={23} /> : <Menu size={23} />}
           </button>

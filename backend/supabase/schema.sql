@@ -86,11 +86,19 @@ create table if not exists public.communities (
   description text check (description is null or char_length(description) <= 500),
   image_url text,
   is_private boolean not null default false,
+  category text check (category is null or char_length(category) <= 40),
+  tags text[] not null default '{}',
+  rules text check (rules is null or char_length(rules) <= 2000),
+  theme_color text not null default '#512c58',
   created_at timestamptz not null default now()
 );
 
 alter table public.communities alter column creator_id drop not null;
 alter table public.communities add column if not exists is_private boolean not null default false;
+alter table public.communities add column if not exists category text;
+alter table public.communities add column if not exists tags text[] not null default '{}';
+alter table public.communities add column if not exists rules text;
+alter table public.communities add column if not exists theme_color text not null default '#512c58';
 
 create index if not exists communities_created_at_idx
   on public.communities (created_at desc);
@@ -663,6 +671,72 @@ begin
 end;
 $$;
 
+create or replace function public.create_room(
+  p_name text,
+  p_description text,
+  p_destination text,
+  p_start_location text,
+  p_departure_date date,
+  p_return_date date,
+  p_budget numeric,
+  p_max_members integer,
+  p_category text,
+  p_cover_url text,
+  p_is_public boolean
+)
+returns public.rooms
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  created_room public.rooms%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication is required.';
+  end if;
+  if p_max_members is null or p_max_members < 2 or p_max_members > 100 then
+    raise exception 'max_members must be between 2 and 100.';
+  end if;
+  if p_departure_date is not null and p_return_date is not null
+    and p_return_date < p_departure_date then
+    raise exception 'return_date must be on or after departure_date.';
+  end if;
+
+  insert into public.rooms (
+    creator_id,
+    name,
+    description,
+    destination,
+    start_location,
+    departure_date,
+    return_date,
+    budget,
+    max_members,
+    category,
+    cover_url,
+    is_public
+  )
+  values (
+    auth.uid(),
+    p_name,
+    p_description,
+    p_destination,
+    p_start_location,
+    p_departure_date,
+    p_return_date,
+    p_budget,
+    p_max_members,
+    p_category,
+    p_cover_url,
+    p_is_public
+  )
+  returning * into created_room;
+
+  return created_room;
+end;
+$$;
+
 create or replace function public.request_or_join_room(target_room_id uuid)
 returns text
 language plpgsql
@@ -976,6 +1050,7 @@ for each row execute function public.notify_social_activity();
 create or replace function public.add_room_creator_as_member()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 begin
@@ -1046,6 +1121,58 @@ drop policy if exists "Users can leave communities" on public.community_members;
 create policy "Users can leave communities"
   on public.community_members for delete to authenticated
   using (user_id = (select auth.uid()) and role <> 'owner');
+
+drop policy if exists "Community managers can update communities" on public.communities;
+create policy "Community managers can update communities"
+  on public.communities for update to authenticated
+  using (
+    exists (
+      select 1 from public.community_members
+      where community_id = communities.id
+        and user_id = (select auth.uid())
+        and role in ('owner', 'admin', 'moderator')
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.community_members
+      where community_id = communities.id
+        and user_id = (select auth.uid())
+        and role in ('owner', 'admin', 'moderator')
+    )
+  );
+
+drop policy if exists "Community managers can manage memberships" on public.community_members;
+create policy "Community managers can manage memberships"
+  on public.community_members for update to authenticated
+  using (
+    exists (
+      select 1 from public.community_members manager
+      where manager.community_id = community_members.community_id
+        and manager.user_id = (select auth.uid())
+        and manager.role in ('owner', 'admin', 'moderator')
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.community_members manager
+      where manager.community_id = community_members.community_id
+        and manager.user_id = (select auth.uid())
+        and manager.role in ('owner', 'admin', 'moderator')
+    )
+  );
+
+drop policy if exists "Community managers can remove memberships" on public.community_members;
+create policy "Community managers can remove memberships"
+  on public.community_members for delete to authenticated
+  using (
+    exists (
+      select 1 from public.community_members manager
+      where manager.community_id = community_members.community_id
+        and manager.user_id = (select auth.uid())
+        and manager.role in ('owner', 'admin', 'moderator')
+    )
+  );
 
 drop policy if exists "Authenticated users can read posts" on public.posts;
 create policy "Authenticated users can read posts"
@@ -1511,10 +1638,18 @@ $$;
 
 revoke all on public.friend_requests from anon, authenticated;
 grant select on public.friend_requests to authenticated;
-grant select, insert, delete on public.community_members to authenticated;
+grant select, insert, update, delete on public.community_members to authenticated;
+grant select, insert, update on public.communities to authenticated;
 grant select, insert, update, delete on public.posts to authenticated;
+grant select, insert on public.rooms to authenticated;
+grant select, insert, delete on public.room_members to authenticated;
+grant select, insert on public.room_invitations to authenticated;
+grant select, insert on public.room_messages to authenticated;
+grant select on public.room_join_requests to authenticated;
 revoke all on function public.discover_profiles(text) from public;
 grant execute on function public.discover_profiles(text) to authenticated;
+revoke all on function public.create_room(text, text, text, text, date, date, numeric, integer, text, text, boolean) from public;
+grant execute on function public.create_room(text, text, text, text, date, date, numeric, integer, text, text, boolean) to authenticated;
 revoke all on function public.send_friend_request(uuid) from public;
 grant execute on function public.send_friend_request(uuid) to authenticated;
 revoke all on function public.respond_to_friend_request(uuid, boolean) from public;
@@ -1524,6 +1659,7 @@ grant execute on function public.cancel_friend_request(uuid) to authenticated;
 revoke all on function public.remove_friend(uuid) from public;
 grant execute on function public.remove_friend(uuid) to authenticated;
 revoke all on function public.add_community_creator_as_owner() from public;
+revoke all on function public.add_room_creator_as_member() from public;
 revoke all on function public.is_community_member(uuid) from public;
 revoke all on function public.is_community_moderator(uuid) from public;
 revoke all on function public.can_view_community_post(uuid) from public;

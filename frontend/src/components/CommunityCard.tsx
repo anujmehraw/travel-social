@@ -9,7 +9,7 @@ type Props = {
 
 export default function CommunityCard({ community }: Props) {
   return (
-    <article className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+    <article className="overflow-hidden rounded-2xl border border-stone-200 bg-white transition duration-200 hover:-translate-y-0.5 hover:border-stone-300 hover:shadow-sm">
       <Link to={`/communities/${community.slug}`}>
         {community.image ? (
           <img

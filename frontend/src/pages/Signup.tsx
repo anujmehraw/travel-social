@@ -108,10 +108,13 @@ export default function Signup() {
         <ThemeToggle compact />
       </div>
       <div className="mx-auto w-full max-w-2xl">
-        <Link to="/" className="mb-8 flex items-center justify-center">
-          <span className="text-2xl font-bold text-stone-900">
-            Hermes
-          </span>
+        <Link to="/" className="mb-8 flex items-center justify-center gap-3">
+          <img
+            src="/silver-h-flight-emblem.png"
+            alt=""
+            className="h-12 w-12 object-contain"
+          />
+          <span className="text-2xl font-bold text-stone-900">Hermes</span>
         </Link>
 
         <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">

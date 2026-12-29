@@ -29,6 +29,14 @@ export default function Communities() {
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreview, setCoverPreview] = useState("");
+
+  useEffect(() => {
+    return () => {
+      if (coverPreview.startsWith("blob:")) URL.revokeObjectURL(coverPreview);
+    };
+  }, [coverPreview]);
 
   useEffect(() => {
     let active = true;
@@ -72,10 +80,14 @@ export default function Communities() {
     setSaving(true);
     setFormError("");
     try {
-      const coverFile = form.get("cover_file");
-      const imageUrl = coverFile instanceof File && coverFile.size > 0
+      const imageUrl = coverFile
         ? await uploadImage(coverFile, "communities")
         : null;
+      const tags = String(form.get("tags") ?? "")
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean)
+        .slice(0, 12);
       const record = await apiRequest<CommunityRecord>("/api/communities", {
         method: "POST",
         body: JSON.stringify({
@@ -85,6 +97,10 @@ export default function Communities() {
           description: form.get("description"),
           image_url: imageUrl,
           is_private: form.get("is_private") === "on",
+          category: form.get("category"),
+          tags,
+          rules: form.get("rules"),
+          theme_color: form.get("theme_color"),
         }),
       });
       const created = toCommunity(record);
@@ -178,6 +194,42 @@ export default function Communities() {
                 className="mt-2 w-full resize-y rounded-xl border border-stone-200 px-3 py-2.5 font-normal outline-none focus:border-orange-700"
               />
             </label>
+            <label className="text-sm font-medium text-stone-700">
+              Category
+              <input
+                name="category"
+                maxLength={40}
+                placeholder="Food, trekking, photography..."
+                className="mt-2 w-full rounded-xl border border-stone-200 px-3 py-2.5 font-normal outline-none focus:border-orange-700"
+              />
+            </label>
+            <label className="text-sm font-medium text-stone-700">
+              Tags
+              <input
+                name="tags"
+                placeholder="weekends, budget, local"
+                className="mt-2 w-full rounded-xl border border-stone-200 px-3 py-2.5 font-normal outline-none focus:border-orange-700"
+              />
+            </label>
+            <label className="text-sm font-medium text-stone-700 sm:col-span-2">
+              Community rules
+              <textarea
+                name="rules"
+                maxLength={2000}
+                rows={3}
+                placeholder="Set clear expectations for members..."
+                className="mt-2 w-full resize-y rounded-xl border border-stone-200 px-3 py-2.5 font-normal outline-none focus:border-orange-700"
+              />
+            </label>
+            <label className="flex items-center gap-3 text-sm font-medium text-stone-700">
+              Community color
+              <input
+                name="theme_color"
+                type="color"
+                defaultValue="#512c58"
+                className="h-10 w-14 rounded-lg border border-stone-200 bg-white p-1"
+              />
+            </label>
             <label className="flex items-start gap-3 text-sm text-stone-700 sm:col-span-2">
               <input name="is_private" type="checkbox" className="mt-1 accent-orange-800" />
               <span>
@@ -188,10 +240,32 @@ export default function Communities() {
               </span>
             </label>
             <label className="text-sm font-medium text-stone-700 sm:col-span-2">
-              Cover image (optional)
-              <span className="mt-2 flex items-center gap-2 rounded-xl border border-dashed border-stone-300 px-3 py-3 font-normal text-stone-500">
-                <ImagePlus size={18} />
-                <input name="cover_file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" />
+              Cover image <span className="font-normal text-stone-500">(optional, up to 5 MB)</span>
+              <span className="mt-2 flex flex-col gap-3 rounded-xl border border-dashed border-stone-300 p-3 font-normal text-stone-500 sm:flex-row sm:items-center">
+                {coverPreview ? (
+                  <img src={coverPreview} alt="Selected community cover preview" className="h-28 w-full rounded-lg object-cover sm:w-44" />
+                ) : (
+                  <span className="flex h-20 items-center justify-center gap-2 rounded-lg bg-stone-50 text-sm sm:w-44">
+                    <ImagePlus size={20} /> Choose a cover
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <input
+                    name="cover_file"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
+                    aria-label="Choose a community cover image"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0] ?? null;
+                      setCoverFile(file);
+                      setCoverPreview(file ? URL.createObjectURL(file) : "");
+                    }}
+                    className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:font-semibold file:text-orange-900 hover:file:bg-orange-100"
+                  />
+                  <span className="mt-1 block text-xs">
+                    {coverFile ? `${coverFile.name} · ${(coverFile.size / 1024 / 1024).toFixed(1)} MB` : "JPEG, PNG, WebP or GIF"}
+                  </span>
+                </span>
               </span>
             </label>
           </div>

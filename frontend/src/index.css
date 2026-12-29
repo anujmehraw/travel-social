@@ -51,6 +51,133 @@ img {
   display: block;
 }
 
+.icon-tooltip {
+  position: relative;
+}
+
+.icon-tooltip::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 10px);
+  z-index: 80;
+  width: max-content;
+  max-width: 240px;
+  transform: translate(-50%, -6px) scale(0.96);
+  transform-origin: top center;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 9px;
+  background: #26231f;
+  padding: 8px 12px;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 8px 22px rgb(28 20 30 / 24%);
+  transition: opacity 180ms ease 280ms, transform 180ms ease 280ms;
+  white-space: nowrap;
+}
+
+.icon-tooltip::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 3px);
+  z-index: 81;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -4px) rotate(45deg);
+  border-left: 1px solid rgb(255 255 255 / 14%);
+  border-top: 1px solid rgb(255 255 255 / 14%);
+  background: #26231f;
+  opacity: 0;
+  transition: opacity 180ms ease 280ms, transform 180ms ease 280ms;
+}
+
+.icon-tooltip:hover::after,
+.icon-tooltip:focus-visible::after {
+  transform: translate(-50%, 0) scale(1);
+  opacity: 1;
+}
+
+.icon-tooltip:hover::before,
+.icon-tooltip:focus-visible::before {
+  transform: translate(-50%, 0) rotate(45deg);
+  opacity: 1;
+}
+
+.icon-tooltip[data-tooltip-position="right"]::after {
+  top: 50%;
+  left: calc(100% + 12px);
+  transform: translate(-6px, -50%) scale(0.96);
+  transform-origin: left center;
+}
+
+.icon-tooltip[data-tooltip-position="right"]::before {
+  top: 50%;
+  left: calc(100% + 8px);
+  transform: translate(-4px, -50%) rotate(-45deg);
+  border: 0;
+  border-bottom: 1px solid rgb(255 255 255 / 14%);
+  border-left: 1px solid rgb(255 255 255 / 14%);
+}
+
+.icon-tooltip[data-tooltip-position="right"]:hover::after,
+.icon-tooltip[data-tooltip-position="right"]:focus-visible::after {
+  transform: translate(0, -50%) scale(1);
+}
+
+.icon-tooltip[data-tooltip-position="right"]:hover::before,
+.icon-tooltip[data-tooltip-position="right"]:focus-visible::before {
+  transform: translate(0, -50%) rotate(45deg);
+}
+
+.page-enter {
+  animation: page-enter 420ms cubic-bezier(0.2, 0.7, 0.25, 1) both;
+}
+
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+button,
+a {
+  transition-property: color, background-color, border-color, box-shadow, transform;
+  transition-duration: 180ms;
+  transition-timing-function: ease;
+}
+
+button:not(:disabled):hover,
+a:hover {
+  transform: translateY(-1px);
+}
+
+button:not(:disabled):active,
+a:active {
+  transform: scale(0.98);
+}
+
+@media (hover: none) {
+  .icon-tooltip::before,
+  .icon-tooltip::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
 button,
 a,
 input,

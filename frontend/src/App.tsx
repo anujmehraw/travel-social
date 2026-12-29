@@ -1,5 +1,5 @@
 
-import { BrowserRouter, Route, Routes, Outlet } from "react-router-dom";
+import { BrowserRouter, Route, Routes, Outlet, useLocation } from "react-router-dom";
 
 import { AuthProvider } from "./AuthContext";
 import ProtectedRoute from "./ProtectedRoute";
@@ -40,12 +40,13 @@ function NotFound() {
 
 // Layout for authenticated users
 function AppLayout() {
+  const { pathname } = useLocation();
   return (
     <div className="min-h-screen bg-[#f4f5f7] pb-16 lg:pb-0">
       <Navbar />
 
       <div className="min-w-0 lg:ml-72 lg:pt-14">
-        <div className="min-h-[calc(100vh-4rem)] bg-white lg:min-h-[calc(100vh-3.5rem)]">
+        <div key={pathname} className="page-enter min-h-[calc(100vh-4rem)] bg-white lg:min-h-[calc(100vh-3.5rem)]">
           <Outlet />
         </div>
       </div>

@@ -213,7 +213,7 @@ export default function PostCard({ post, onChanged, canModerate = false }: Props
   }
 
   return (
-    <article id={`post-${post.id}`} className="overflow-hidden rounded-2xl border border-stone-200 bg-white transition hover:border-stone-300">
+    <article id={`post-${post.id}`} className="overflow-hidden rounded-2xl border border-stone-200 bg-white transition duration-200 hover:border-stone-300">
       <header className="flex items-center gap-3 p-4 sm:p-5">
         <Link
           to={`/profile/${post.author_id}`}
@@ -244,7 +244,8 @@ export default function PostCard({ post, onChanged, canModerate = false }: Props
               <button
                 onClick={() => setEditingPost((editing) => !editing)}
                 aria-label="Edit post"
-                className="rounded-lg p-2 text-stone-500 hover:bg-stone-100 hover:text-orange-800"
+                data-tooltip="Edit post"
+                className="icon-tooltip rounded-lg p-2 text-stone-500 hover:bg-stone-100 hover:text-orange-800"
               >
                 <Pencil size={17} />
               </button>
@@ -253,7 +254,8 @@ export default function PostCard({ post, onChanged, canModerate = false }: Props
               onClick={deletePost}
               disabled={busy}
               aria-label="Delete post"
-              className="rounded-lg p-2 text-stone-500 hover:bg-rose-50 hover:text-rose-700"
+              data-tooltip="Delete post"
+              className="icon-tooltip rounded-lg p-2 text-stone-500 hover:bg-rose-50 hover:text-rose-700"
             >
               <Trash2 size={17} />
             </button>
@@ -330,7 +332,8 @@ export default function PostCard({ post, onChanged, canModerate = false }: Props
           <button
             onClick={sharePost}
             aria-label="Share post"
-            className="rounded-lg p-2 text-stone-600 hover:text-orange-800"
+            data-tooltip="Share post"
+            className="icon-tooltip rounded-lg p-2 text-stone-600 hover:text-orange-800"
           >
             <Share2 size={18} />
           </button>
@@ -339,7 +342,8 @@ export default function PostCard({ post, onChanged, canModerate = false }: Props
             disabled={busy}
             aria-label={saved ? "Unsave post" : "Save post"}
             aria-pressed={saved}
-            className={`rounded-lg p-2 ${
+            data-tooltip={saved ? "Unsave post" : "Save post"}
+            className={`icon-tooltip rounded-lg p-2 ${
               saved ? "text-orange-800" : "text-stone-600 hover:text-orange-800"
             }`}
           >

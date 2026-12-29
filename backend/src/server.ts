@@ -1157,6 +1157,24 @@ app.post("/api/communities", async (req, res) => {
     throw new ApiError(400, "slug must contain lowercase letters, numbers, and single hyphens.");
   }
   const isPrivate = optionalBoolean(body, "is_private") ?? false;
+  const category = optionalString(body, "category", 40);
+  const rules = optionalString(body, "rules", 2000);
+  const tagsValue = body.tags;
+  const tags = tagsValue === undefined
+    ? []
+    : Array.isArray(tagsValue)
+      ? tagsValue
+        .filter((tag): tag is string => typeof tag === "string")
+        .map((tag) => tag.trim())
+        .filter(Boolean)
+        .slice(0, 12)
+        .map((tag) => tag.slice(0, 30))
+      : null;
+  if (tags === null) throw new ApiError(400, "tags must be an array of strings.");
+  const themeColor = typeof body.theme_color === "string" &&
+    /^#[\da-f]{6}$/i.test(body.theme_color)
+    ? body.theme_color
+    : "#512c58";
   const { data, error } = await getSupabase(req)
     .from("communities")
     .insert({
@@ -1167,11 +1185,159 @@ app.post("/api/communities", async (req, res) => {
       description: optionalString(body, "description", 500),
       image_url: optionalUrl(body, "image_url"),
       is_private: isPrivate,
+      category,
+      tags,
+      rules,
+      theme_color: themeColor,
     })
     .select()
     .single();
   throwOnDatabaseError(error);
   res.status(201).json(data);
+});
+
+async function getCommunityManagementRole(req: Request, communityId: string) {
+  const supabase = getSupabase(req);
+  const { data, error } = await supabase
+    .from("community_members")
+    .select("role")
+    .eq("community_id", communityId)
+    .eq("user_id", getUserId(req))
+    .maybeSingle();
+  throwOnDatabaseError(error);
+  if (!data || !["owner", "admin", "moderator"].includes(data.role)) {
+    throw new ApiError(403, "Community management permission is required.");
+  }
+  return data.role as "owner" | "admin" | "moderator";
+}
+
+app.put("/api/communities/:communityId", async (req, res) => {
+  const communityId = getParam(req, "communityId");
+  await getCommunityManagementRole(req, communityId);
+  const body = getBody(req);
+  const tagsValue = body.tags;
+  let tags: string[] | undefined;
+  if (tagsValue !== undefined) {
+    if (!Array.isArray(tagsValue)) throw new ApiError(400, "tags must be an array of strings.");
+    tags = tagsValue
+      .filter((tag): tag is string => typeof tag === "string")
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+      .slice(0, 12)
+      .map((tag) => tag.slice(0, 30));
+  }
+  const updates: Record<string, unknown> = {};
+  if (body.name !== undefined) updates.name = requiredString(body, "name", 80);
+  if (body.slug !== undefined) {
+    const slug = requiredString(body, "slug", 60).toLowerCase();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      throw new ApiError(400, "slug must contain lowercase letters, numbers, and single hyphens.");
+    }
+    updates.slug = slug;
+  }
+  if (body.city !== undefined) updates.city = requiredString(body, "city", 120);
+  if (body.description !== undefined) updates.description = optionalString(body, "description", 500);
+  if (body.image_url !== undefined) updates.image_url = optionalUrl(body, "image_url");
+  if (body.is_private !== undefined) {
+    const isPrivate = optionalBoolean(body, "is_private");
+    if (isPrivate === null) throw new ApiError(400, "is_private must be a boolean.");
+    updates.is_private = isPrivate;
+  }
+  if (body.category !== undefined) updates.category = optionalString(body, "category", 40);
+  if (tags !== undefined) updates.tags = tags;
+  if (body.rules !== undefined) updates.rules = optionalString(body, "rules", 2000);
+  if (body.theme_color !== undefined) {
+    if (typeof body.theme_color !== "string" || !/^#[\da-f]{6}$/i.test(body.theme_color)) {
+      throw new ApiError(400, "theme_color must be a 6-digit hex color.");
+    }
+    updates.theme_color = body.theme_color;
+  }
+  if (!Object.keys(updates).length) throw new ApiError(400, "No community changes were provided.");
+  const { data, error } = await getSupabase(req)
+    .from("communities")
+    .update(updates)
+    .eq("id", communityId)
+    .select()
+    .single();
+  throwOnDatabaseError(error);
+  res.json(data);
+});
+
+app.get("/api/communities/:communityId/members", async (req, res) => {
+  const communityId = getParam(req, "communityId");
+  await getCommunityManagementRole(req, communityId);
+  const supabase = getSupabase(req);
+  const { data: memberships, error } = await supabase
+    .from("community_members")
+    .select("user_id, role, created_at")
+    .eq("community_id", communityId)
+    .order("created_at");
+  throwOnDatabaseError(error);
+  const userIds = (memberships ?? []).map((membership) => membership.user_id);
+  const { data: profiles, error: profilesError } = userIds.length
+    ? await supabase
+      .from("profiles")
+      .select("user_id, username, display_name, avatar_url")
+      .in("user_id", userIds)
+    : { data: [], error: null };
+  throwOnDatabaseError(profilesError);
+  const profileById = new Map((profiles ?? []).map((profile) => [profile.user_id, profile]));
+  res.json((memberships ?? []).map((membership) => ({
+    ...membership,
+    profile: profileById.get(membership.user_id) ?? null,
+  })));
+});
+
+app.put("/api/communities/:communityId/members/:memberId", async (req, res) => {
+  const communityId = getParam(req, "communityId");
+  const managerRole = await getCommunityManagementRole(req, communityId);
+  const memberId = getParam(req, "memberId");
+  const role = requiredString(getBody(req), "role", 20).toLowerCase();
+  const allowed = managerRole === "owner"
+    ? ["admin", "moderator", "member"]
+    : managerRole === "admin"
+      ? ["moderator", "member"]
+      : ["member"];
+  if (!allowed.includes(role)) throw new ApiError(403, "That member role cannot be assigned.");
+  const { data: target, error: targetError } = await getSupabase(req)
+    .from("community_members")
+    .select("role")
+    .eq("community_id", communityId)
+    .eq("user_id", memberId)
+    .maybeSingle();
+  throwOnDatabaseError(targetError);
+  if (!target) throw new ApiError(404, "Community member not found.");
+  if (target.role === "owner") throw new ApiError(403, "The community owner cannot be changed.");
+  const { error } = await getSupabase(req)
+    .from("community_members")
+    .update({ role })
+    .eq("community_id", communityId)
+    .eq("user_id", memberId);
+  throwOnDatabaseError(error);
+  res.status(204).end();
+});
+
+app.delete("/api/communities/:communityId/members/:memberId", async (req, res) => {
+  const communityId = getParam(req, "communityId");
+  await getCommunityManagementRole(req, communityId);
+  const memberId = getParam(req, "memberId");
+  const supabase = getSupabase(req);
+  const { data: target, error: targetError } = await supabase
+    .from("community_members")
+    .select("role")
+    .eq("community_id", communityId)
+    .eq("user_id", memberId)
+    .maybeSingle();
+  throwOnDatabaseError(targetError);
+  if (!target) throw new ApiError(404, "Community member not found.");
+  if (target.role === "owner") throw new ApiError(403, "The community owner cannot be removed.");
+  const { error } = await supabase
+    .from("community_members")
+    .delete()
+    .eq("community_id", communityId)
+    .eq("user_id", memberId);
+  throwOnDatabaseError(error);
+  res.status(204).end();
 });
 
 function optionalNumber(
@@ -1251,25 +1417,23 @@ app.post("/api/rooms", async (req, res) => {
   if (body.is_public !== undefined && typeof body.is_public !== "boolean") {
     throw new ApiError(400, "is_public must be a boolean.");
   }
-  const { data, error } = await getSupabase(req)
-    .from("rooms")
-    .insert({
-      creator_id: getUserId(req),
-      name: requiredString(body, "name", 80),
-      description: optionalString(body, "description", 500),
-      destination: optionalString(body, "destination", 120),
-      start_location: optionalString(body, "start_location", 120),
-      departure_date: departureDate,
-      return_date: returnDate,
-      budget: optionalNumber(body, "budget", 0, 10000000),
-      max_members: maxMembers,
-      category: optionalString(body, "category", 40),
-      cover_url: optionalUrl(body, "cover_url"),
-      is_public: body.is_public === undefined ? true : body.is_public,
-    })
-    .select()
-    .single();
+  const { data, error } = await getSupabase(req).rpc("create_room", {
+    p_name: requiredString(body, "name", 80),
+    p_description: optionalString(body, "description", 500),
+    p_destination: optionalString(body, "destination", 120),
+    p_start_location: optionalString(body, "start_location", 120),
+    p_departure_date: departureDate,
+    p_return_date: returnDate,
+    p_budget: optionalNumber(body, "budget", 0, 10000000),
+    p_max_members: maxMembers,
+    p_category: optionalString(body, "category", 40),
+    p_cover_url: optionalUrl(body, "cover_url"),
+    p_is_public: body.is_public === undefined ? true : body.is_public,
+  });
   throwOnDatabaseError(error);
+  if (!data) {
+    throw new ApiError(500, "The travel room was not created.");
+  }
   res.status(201).json(data);
 });
 
