@@ -7,9 +7,11 @@ build command, and `dist` as the output directory. The Vercel rewrite in
 `vercel.json` serves the React app for direct visits to routes such as
 `/profile` and `/profile/:userId`.
 
-Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_URL` in the
-Vercel project settings for every deployment environment, then redeploy. The
-API URL must be the deployed Express backend's origin, without an `/api` path.
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the Vercel project
+settings for every deployment environment, then redeploy. The production API
+origin is configured in `.env.production`; override `VITE_API_URL` in Vercel
+project settings if deploying to a different backend. The API URL must be the
+deployed Express backend's origin, without an `/api` path.
 
 ## Supabase setup
 
@@ -22,11 +24,10 @@ VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 VITE_API_URL=http://localhost:5000
 ```
 
-In Vercel, set `VITE_API_URL` to the Render service origin, for example
-`https://YOUR-RENDER-BACKEND.onrender.com` (no `/api` path). This is a build-time
-variable; redeploy the frontend after changing it. API requests fail with a
-clear error if it is missing instead of silently targeting localhost. The API
-must allow the frontend's origin via `FRONTEND_ORIGIN`.
+Vite reads `.env.production` during production builds. This is a build-time
+variable; redeploy the frontend after changing the API origin. API requests
+fail with a clear error if it is missing instead of silently targeting
+localhost. The API must allow the frontend's origin via `FRONTEND_ORIGIN`.
 
 In the Supabase dashboard, enable Email authentication and set the site's URL
 and allowed redirect URLs to include both local Vite URLs
