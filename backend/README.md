@@ -42,11 +42,12 @@ Root Directory. Use `npm ci && npm run build` as the Build Command and
 defaults to port 5000. The build compiles `src/` into `dist/`, and the start
 command runs `dist/server.js`.
 
-Configure `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `FRONTEND_ORIGIN` in the
-Render environment. Set `FRONTEND_ORIGIN` to the deployed Vercel site origin
-(scheme and hostname, no path); multiple allowed origins can be comma-separated.
-Do not set a service-role key. The frontend should use `VITE_API_URL` for the
-Render API origin.
+Configure `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the Render environment. The
+API allows the local Vite origins and `https://hermesheart.vercel.app` by
+default. Set `FRONTEND_ORIGIN` to additional allowed origins (scheme and
+hostname, no path); multiple origins can be comma-separated. Do not set a
+service-role key. The frontend should use `VITE_API_URL` for the Render API
+origin.
 
 ## API
 

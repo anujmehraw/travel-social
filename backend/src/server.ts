@@ -47,10 +47,15 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 5000);
-const frontendOrigins = (process.env.FRONTEND_ORIGIN || "http://localhost:5173")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const frontendOrigins = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "https://hermesheart.vercel.app",
+  ...(process.env.FRONTEND_ORIGIN ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+];
 const privateCommunityImagePrefix = "private-community-images:";
 
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
