@@ -34,6 +34,20 @@ The browser sends the signed-in Supabase access token to the API. Configure
 the frontend's `VITE_API_URL` to the API origin when it is not
 `http://localhost:5000`.
 
+## Render deployment
+
+Create a Render Web Service with the repository's `backend` directory as its
+Root Directory. Use `npm ci && npm run build` as the Build Command and
+`npm start` as the Start Command. Render provides `PORT`; locally, the API
+defaults to port 5000. The build compiles `src/` into `dist/`, and the start
+command runs `dist/server.js`.
+
+Configure `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `FRONTEND_ORIGIN` in the
+Render environment. Set `FRONTEND_ORIGIN` to the deployed Vercel site origin
+(scheme and hostname, no path); multiple allowed origins can be comma-separated.
+Do not set a service-role key. The frontend should use `VITE_API_URL` for the
+Render API origin.
+
 ## API
 
 Except for `/` and `/api/hello`, routes below require
