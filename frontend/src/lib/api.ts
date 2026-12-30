@@ -1,6 +1,6 @@
 import { supabase } from "./supabase";
 
-const apiBaseUrl = (import.meta.env.VITE_API_URL ?? "http://localhost:5000").replace(/\/+$/, "");
+const apiBaseUrl = (import.meta.env.VITE_API_URL ?? "").trim().replace(/\/+$/, "");
 
 export async function apiRequest<T>(
   path: string,
@@ -18,6 +18,10 @@ export async function apiRequest<T>(
   headers.set("Authorization", `Bearer ${data.session.access_token}`);
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
+  }
+
+  if (!apiBaseUrl) {
+    throw new Error("VITE_API_URL must be set to the Express API origin.");
   }
 
   const response = await fetch(`${apiBaseUrl}${path}`, { ...options, headers });

@@ -2,8 +2,8 @@
 
 ## Supabase setup
 
-Create `frontend/.env.local` with the Supabase project URL and publishable anon
-key:
+For local development, create `frontend/.env.local` with the Supabase project
+URL, publishable anon key, and local API origin:
 
 ```env
 VITE_SUPABASE_URL=https://your-project.supabase.co
@@ -11,9 +11,11 @@ VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 VITE_API_URL=http://localhost:5000
 ```
 
-`VITE_API_URL` is optional for local development and defaults to
-`http://localhost:5000`. Set it to the deployed Express API origin in
-production. The API must allow the frontend's origin via `FRONTEND_ORIGIN`.
+In Vercel, set `VITE_API_URL` to the Render service origin, for example
+`https://YOUR-RENDER-BACKEND.onrender.com` (no `/api` path). This is a build-time
+variable; redeploy the frontend after changing it. API requests fail with a
+clear error if it is missing instead of silently targeting localhost. The API
+must allow the frontend's origin via `FRONTEND_ORIGIN`.
 
 In the Supabase dashboard, enable Email authentication and set the site's URL
 and allowed redirect URLs to include both local Vite URLs
