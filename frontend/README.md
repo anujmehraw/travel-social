@@ -1,5 +1,16 @@
 # Hermes frontend
 
+## Vercel deployment
+
+Set the Vercel project root directory to `frontend`, use `npm run build` as the
+build command, and `dist` as the output directory. The Vercel rewrite in
+`vercel.json` serves the React app for direct visits to routes such as
+`/profile` and `/profile/:userId`.
+
+Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_URL` in the
+Vercel project settings for every deployment environment, then redeploy. The
+API URL must be the deployed Express backend's origin, without an `/api` path.
+
 ## Supabase setup
 
 For local development, create `frontend/.env.local` with the Supabase project
