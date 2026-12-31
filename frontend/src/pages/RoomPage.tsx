@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, CalendarDays, LockKeyhole, MapPin, Send, Users } from "lucide-react";
+import { ArrowLeft, CalendarDays, Check, LockKeyhole, MapPin, Search, Send, UserMinus, Users } from "lucide-react";
 import { useAuth } from "../auth";
-import type { TravelRoom } from "../data";
+import type { DiscoveredUser, TravelRoom } from "../data";
 import { apiRequest } from "../lib/api";
 
 type RoomMember = {
@@ -30,6 +30,25 @@ type JoinRequest = {
   profile: { username: string; display_name: string; avatar_url: string | null } | null;
 };
 
+type RoomInvitation = {
+  invitee_id: string;
+  status: string;
+};
+
+function localDayKey(date: Date) {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+function formatDayLabel(date: Date, today: Date) {
+  const dateDay = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const todayDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const dayDifference = (todayDay - dateDay) / 86_400_000;
+
+  if (dayDifference === 0) return "Today";
+  if (dayDifference === 1) return "Yesterday";
+  return date.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+}
+
 export default function RoomPage() {
   const { roomId } = useParams<{ roomId: string }>();
   const { user } = useAuth();
@@ -37,12 +56,26 @@ export default function RoomPage() {
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [requests, setRequests] = useState<JoinRequest[]>([]);
   const [message, setMessage] = useState("");
-  const [inviteUsername, setInviteUsername] = useState("");
+  const [userQuery, setUserQuery] = useState("");
+  const [userResults, setUserResults] = useState<DiscoveredUser[]>([]);
+  const [selectedInvitees, setSelectedInvitees] = useState<DiscoveredUser[]>([]);
+  const [pendingInvitees, setPendingInvitees] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [searchingUsers, setSearchingUsers] = useState(false);
+  const [sendingInvites, setSendingInvites] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const currentUserId = user?.id;
+  const canInvite = Boolean(room?.members.some((member) => member.user_id === currentUserId));
+  const chronologicalMessages = [...messages]
+    .map((item, index) => ({ item, index, timestamp: Date.parse(item.created_at) }))
+    .sort((a, b) => {
+      const aTimestamp = Number.isNaN(a.timestamp) ? Number.POSITIVE_INFINITY : a.timestamp;
+      const bTimestamp = Number.isNaN(b.timestamp) ? Number.POSITIVE_INFINITY : b.timestamp;
+      return aTimestamp - bTimestamp || a.index - b.index;
+    })
+    .map(({ item }) => item);
 
   const loadRoom = useCallback(async () => {
     if (!roomId) return;
@@ -50,14 +83,21 @@ export default function RoomPage() {
       const details = await apiRequest<RoomDetail>(`/api/rooms/${roomId}`);
       setError("");
       setRoom(details);
-      if (details.members.some((member) => member.user_id === currentUserId)) {
-        setMessages(await apiRequest<RoomMessage[]>(`/api/rooms/${roomId}/messages`));
-      } else {
-        setMessages([]);
-      }
-      if (details.creator_id === currentUserId) {
-        setRequests(await apiRequest<JoinRequest[]>(`/api/rooms/${roomId}/requests`));
-      }
+      const isMember = details.members.some((member) => member.user_id === currentUserId);
+      const [loadedMessages, loadedRequests, invitations] = await Promise.all([
+        isMember
+          ? apiRequest<RoomMessage[]>(`/api/rooms/${roomId}/messages`)
+          : Promise.resolve([] as RoomMessage[]),
+        details.creator_id === currentUserId
+          ? apiRequest<JoinRequest[]>(`/api/rooms/${roomId}/requests`)
+          : Promise.resolve([] as JoinRequest[]),
+        isMember
+          ? apiRequest<RoomInvitation[]>(`/api/rooms/${roomId}/invitations`)
+          : Promise.resolve([] as RoomInvitation[]),
+      ]);
+      setMessages(loadedMessages);
+      setRequests(loadedRequests);
+      setPendingInvitees(invitations.map((invitation) => invitation.invitee_id));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not load this room.");
     } finally {
@@ -71,18 +111,22 @@ export default function RoomPage() {
     apiRequest<RoomDetail>(`/api/rooms/${roomId}`)
       .then(async (details) => {
         const member = details.members.some((item) => item.user_id === currentUserId);
-        const [loadedMessages, loadedRequests] = await Promise.all([
+        const [loadedMessages, loadedRequests, invitations] = await Promise.all([
           member
             ? apiRequest<RoomMessage[]>(`/api/rooms/${roomId}/messages`)
             : Promise.resolve([] as RoomMessage[]),
           details.creator_id === currentUserId
             ? apiRequest<JoinRequest[]>(`/api/rooms/${roomId}/requests`)
             : Promise.resolve([] as JoinRequest[]),
+          member
+            ? apiRequest<RoomInvitation[]>(`/api/rooms/${roomId}/invitations`)
+            : Promise.resolve([] as RoomInvitation[]),
         ]);
         if (active) {
           setRoom(details);
           setMessages(loadedMessages);
           setRequests(loadedRequests);
+          setPendingInvitees(invitations.map((invitation) => invitation.invitee_id));
           setError("");
         }
       })
@@ -96,6 +140,29 @@ export default function RoomPage() {
       active = false;
     };
   }, [roomId, currentUserId]);
+
+  useEffect(() => {
+    const query = userQuery.trim();
+    if (!canInvite || query.length < 2) return;
+    let active = true;
+    const timeout = window.setTimeout(() => {
+      setSearchingUsers(true);
+      apiRequest<DiscoveredUser[]>(`/api/users?search=${encodeURIComponent(query)}`)
+        .then((results) => {
+          if (active) setUserResults(results);
+        })
+        .catch((failure: unknown) => {
+          if (active) setError(failure instanceof Error ? failure.message : "Could not search travelers.");
+        })
+        .finally(() => {
+          if (active) setSearchingUsers(false);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [canInvite, userQuery]);
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -116,20 +183,55 @@ export default function RoomPage() {
     }
   }
 
-  async function inviteTraveler(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!roomId || !inviteUsername.trim()) return;
+  function toggleInvitee(candidate: DiscoveredUser) {
+    setSelectedInvitees((selected) => selected.some((item) => item.user_id === candidate.user_id)
+      ? selected.filter((item) => item.user_id !== candidate.user_id)
+      : [...selected, candidate]);
+  }
+
+  async function inviteSelectedTravelers() {
+    if (!roomId || !selectedInvitees.length) return;
+    setError("");
+    setNotice("");
+    setSendingInvites(true);
+    try {
+      const results = await Promise.all(selectedInvitees.map(async (invitee) => {
+        try {
+          await apiRequest(`/api/rooms/${roomId}/invitations`, {
+            method: "POST",
+            body: JSON.stringify({ invitee_id: invitee.user_id }),
+          });
+          return { invitee, error: null };
+        } catch (failure) {
+          return {
+            invitee,
+            error: failure instanceof Error ? failure.message : "Could not send the invitation.",
+          };
+        }
+      }));
+      const sentIds = results.filter((result) => !result.error).map((result) => result.invitee.user_id);
+      const failed = results.filter((result) => result.error);
+      setPendingInvitees((current) => [...new Set([...current, ...sentIds])]);
+      setSelectedInvitees((current) => current.filter((invitee) => !sentIds.includes(invitee.user_id)));
+      if (sentIds.length) setNotice(`${sentIds.length} ${sentIds.length === 1 ? "invitation" : "invitations"} sent.`);
+      if (failed.length) setError(failed.map((result) => `${result.invitee.display_name}: ${result.error}`).join(" "));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not send invitations.");
+    } finally {
+      setSendingInvites(false);
+    }
+  }
+
+  async function removeRoomMember(member: RoomMember) {
+    if (!roomId || !window.confirm(`Remove ${member.profile?.display_name ?? "this traveler"} from the room?`)) return;
     setError("");
     setNotice("");
     try {
-      await apiRequest(`/api/rooms/${roomId}/invitations`, {
-        method: "POST",
-        body: JSON.stringify({ invitee_username: inviteUsername.trim() }),
-      });
-      setInviteUsername("");
-      setNotice("Invitation sent.");
+      await apiRequest<void>(`/api/rooms/${roomId}/members/${member.user_id}`, { method: "DELETE" });
+      setNotice(`${member.profile?.display_name ?? "Traveler"} was removed from the room.`);
+      await loadRoom();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not send the invitation.");
+      setError(failure instanceof Error ? failure.message : "Could not remove this room member.");
     }
   }
 
@@ -228,24 +330,111 @@ export default function RoomPage() {
               {room.members.map((member) => {
                 const name = member.profile?.display_name ?? "Traveler";
                 return (
-                  <Link key={member.user_id} to={`/profile/${member.user_id}`} className="flex items-center gap-3 rounded-lg p-2 transition hover:bg-stone-50">
-                    <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-orange-100 text-sm font-medium text-orange-900">
-                      {member.profile?.avatar_url ? <img src={member.profile.avatar_url} alt="" className="h-full w-full object-cover" /> : name.charAt(0)}
-                    </span>
-                    <span><span className="block text-sm font-medium text-stone-800">{name}{member.user_id === room.creator_id ? " · Host" : ""}</span><span className="block text-xs text-stone-500">@{member.profile?.username ?? "traveler"}</span></span>
-                  </Link>
+                  <div key={member.user_id} className="flex items-center gap-2 rounded-lg p-2 transition hover:bg-stone-50">
+                    <Link to={`/profile/${member.user_id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-orange-100 text-sm font-medium text-orange-900">
+                        {member.profile?.avatar_url ? <img src={member.profile.avatar_url} alt="" className="h-full w-full object-cover" /> : name.charAt(0)}
+                      </span>
+                      <span className="min-w-0"><span className="block truncate text-sm font-medium text-stone-800">{name}{member.user_id === room.creator_id ? " · Host" : ""}</span><span className="block truncate text-xs text-stone-500">@{member.profile?.username ?? "traveler"}</span></span>
+                    </Link>
+                    {isCreator && member.user_id !== room.creator_id && (
+                      <button
+                        type="button"
+                        onClick={() => void removeRoomMember(member)}
+                        aria-label={`Remove ${name} from room`}
+                        title="Remove member"
+                        className="rounded-lg p-2 text-stone-400 hover:bg-rose-50 hover:text-rose-700"
+                      >
+                        <UserMinus size={16} />
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
           </section>
 
-          {isMember && (
+          {canInvite && (
             <section className="rounded-2xl border border-stone-200 bg-white p-5">
               <h2 className="font-semibold text-stone-900">Invite a traveler</h2>
-              <form onSubmit={inviteTraveler} className="mt-3 flex gap-2">
-                <input value={inviteUsername} onChange={(event) => setInviteUsername(event.target.value)} placeholder="@username" required className="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-orange-600" />
-                <button aria-label="Send invitation" className="rounded-lg bg-orange-800 px-3 text-white hover:bg-orange-900"><Send size={16} /></button>
-              </form>
+              <label className="relative mt-3 block">
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
+                <input
+                  value={userQuery}
+                  onChange={(event) => {
+                    setUserQuery(event.target.value);
+                    if (event.target.value.trim().length < 2) {
+                      setUserResults([]);
+                      setSearchingUsers(false);
+                    }
+                  }}
+                  placeholder="Search by name or username"
+                  aria-label="Search travelers to invite"
+                  className="w-full rounded-lg border border-stone-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-orange-600"
+                />
+              </label>
+              {userQuery.trim().length < 2 ? (
+                <p className="mt-2 text-xs text-stone-500">Enter at least 2 characters to find travelers.</p>
+              ) : searchingUsers ? (
+                <p className="mt-3 text-sm text-stone-500">Searching travelers...</p>
+              ) : userResults.length ? (
+                <div className="mt-3 max-h-56 divide-y divide-stone-100 overflow-y-auto rounded-xl border border-stone-100">
+                  {userResults.map((candidate) => {
+                    const isMember = room.members.some((member) => member.user_id === candidate.user_id);
+                    const alreadyInvited = pendingInvitees.includes(candidate.user_id);
+                    const isSelected = selectedInvitees.some((invitee) => invitee.user_id === candidate.user_id);
+                    const disabled = isMember || alreadyInvited;
+                    return (
+                      <button
+                        key={candidate.user_id}
+                        type="button"
+                        onClick={() => toggleInvitee(candidate)}
+                        disabled={disabled}
+                        aria-pressed={isSelected}
+                        className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-orange-100 text-sm font-medium text-orange-900">
+                          {candidate.avatar_url ? <img src={candidate.avatar_url} alt="" className="h-full w-full object-cover" /> : candidate.display_name.charAt(0)}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-stone-800">{candidate.display_name}</span>
+                          <span className="block truncate text-xs text-stone-500">@{candidate.username}</span>
+                        </span>
+                        <span className="shrink-0 text-xs text-stone-500">
+                          {isMember ? "Member" : alreadyInvited ? "Invited" : isSelected ? <Check size={17} className="text-emerald-700" /> : "Select"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="mt-3 text-sm text-stone-500">No travelers found.</p>
+              )}
+              {selectedInvitees.length > 0 && (
+                <>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {selectedInvitees.map((invitee) => (
+                      <button
+                        key={invitee.user_id}
+                        type="button"
+                        onClick={() => toggleInvitee(invitee)}
+                        className="rounded-full bg-orange-50 px-3 py-1.5 text-xs font-medium text-orange-900 hover:bg-orange-100"
+                        aria-label={`Remove ${invitee.display_name} from invite selection`}
+                      >
+                        @{invitee.username} ×
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void inviteSelectedTravelers()}
+                    disabled={sendingInvites}
+                    className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-800 px-3 py-2.5 text-sm font-semibold text-white hover:bg-orange-900 disabled:opacity-60"
+                  >
+                    <Send size={15} />{sendingInvites ? "Sending..." : `Send ${selectedInvitees.length} ${selectedInvitees.length === 1 ? "invite" : "invites"}`}
+                  </button>
+                </>
+              )}
             </section>
           )}
 
@@ -281,12 +470,29 @@ export default function RoomPage() {
           {isMember ? (
             <>
               <div className="flex flex-1 flex-col gap-3 overflow-y-auto bg-stone-50 p-5">
-                {messages.length ? messages.map((item) => (
-                  <article key={item.id} className={`max-w-[85%] rounded-2xl p-3 text-sm leading-6 ${item.author_id === user?.id ? "self-end rounded-tr-sm bg-orange-800 text-white" : "self-start rounded-tl-sm border border-stone-200 bg-white text-stone-700"}`}>
-                    <p>{item.content}</p>
-                    <time className={`mt-1 block text-[11px] ${item.author_id === user?.id ? "text-orange-100" : "text-stone-400"}`}>{new Date(item.created_at).toLocaleString()}</time>
-                  </article>
-                )) : <p className="m-auto max-w-sm text-center text-sm text-stone-500">No messages yet.</p>}
+                {chronologicalMessages.length ? chronologicalMessages.map((item, index) => {
+                  const date = new Date(item.created_at);
+                  const dayKey = localDayKey(date);
+                  const previousDate = index > 0 ? new Date(chronologicalMessages[index - 1].created_at) : null;
+                  const dayChanged = !previousDate || localDayKey(previousDate) !== dayKey;
+                  return (
+                    <div key={item.id} className="contents">
+                      {dayChanged && (
+                        <div className="flex justify-center">
+                          <time dateTime={item.created_at} className="rounded-full bg-stone-200 px-3 py-1 text-xs text-stone-600">
+                            {formatDayLabel(date, new Date())}
+                          </time>
+                        </div>
+                      )}
+                      <article className={`max-w-[85%] rounded-2xl p-3 text-sm leading-6 ${item.author_id === user?.id ? "self-end rounded-tr-sm bg-orange-800 text-white" : "self-start rounded-tl-sm border border-stone-200 bg-white text-stone-700"}`}>
+                        <p>{item.content}</p>
+                        <time dateTime={item.created_at} className={`mt-1 block text-[11px] ${item.author_id === user?.id ? "text-orange-100" : "text-stone-400"}`}>
+                          {date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+                        </time>
+                      </article>
+                    </div>
+                  );
+                }) : <p className="m-auto max-w-sm text-center text-sm text-stone-500">No messages yet.</p>}
               </div>
               <form onSubmit={sendMessage} className="flex gap-3 border-t border-stone-200 p-4">
                 <input value={message} onChange={(event) => setMessage(event.target.value)} maxLength={2000} placeholder="Write a message..." required className="min-w-0 flex-1 rounded-xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-orange-600" />

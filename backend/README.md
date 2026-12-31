@@ -11,6 +11,11 @@ a service-role key in the backend.
    application tables, RLS policies, transactional room functions and the
    `travel-social` Storage bucket. It also installs a signup trigger that
    creates each new user's public profile from signup metadata.
+   Existing projects can apply the two additive updates in
+   [`supabase/migrations/`](./supabase/migrations/) instead: comment replies
+   and room membership notifications/creator-managed removals. Apply both
+   migration files to the same Supabase project before deploying the updated
+   API.
 2. From the repository root, copy `backend/.env.example` to `backend/.env`
    and set your Supabase
    project URL and anon/public key. The backend loads this file itself, so the
@@ -68,6 +73,8 @@ Except for `/` and `/api/hello`, routes below require
 | `GET` / `POST` | `/api/rooms` | Search rooms or create a trip room |
 | `GET` | `/api/rooms/:roomId` | Read room details and members (private rooms require authorization) |
 | `POST` / `DELETE` | `/api/rooms/:roomId/join`, `/api/rooms/:roomId/membership` | Join/request access or leave a room |
+| `GET` / `POST` | `/api/rooms/:roomId/invitations` | List visible pending invitations or invite a traveler by username/ID |
+| `DELETE` | `/api/rooms/:roomId/members/:memberId` | Remove a room member (creator only) |
 | `POST` | `/api/rooms/:roomId/invitations` | Invite a registered user by username or ID |
 | `GET` | `/api/invitations` | List pending invitations for the caller |
 | `POST` | `/api/invitations/:invitationId/respond` | Accept or reject an invitation (`accept`) |
@@ -77,6 +84,7 @@ Except for `/` and `/api/hello`, routes below require
 | `GET` | `/api/rooms/:roomId/requests` | List pending room requests (creator only) |
 | `POST` | `/api/rooms/:roomId/requests/:requestId/respond` | Approve or reject a request (`approve`; creator only) |
 | `GET` / `PATCH` | `/api/notifications`, `/api/notifications/read` | List notifications or mark one/all read |
+| `GET` | `/api/notifications/unread-count` | Read the authenticated user's unread notification count |
 | `GET` / `POST` | `/api/communities` | List communities / create one (`name`, `slug`, `city`, optional `description`, `image_url`, `is_private`) |
 | `GET` | `/api/communities/:slug` | Read a community by its URL slug, membership state, and member count |
 | `GET` | `/api/communities/:communityId/posts` | List the latest visible community posts |

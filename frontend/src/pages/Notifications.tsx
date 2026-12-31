@@ -77,6 +77,7 @@ export default function Notifications() {
       setNotifications((items) => items.map((item) =>
         !id || item.id === id ? { ...item, read_at: new Date().toISOString() } : item
       ));
+      window.dispatchEvent(new Event("hermes-notifications-updated"));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not update notifications.");
     }
@@ -99,13 +100,13 @@ export default function Notifications() {
     if (!item.read_at) void markRead(item.id);
     if (item.kind === "friend_request" || item.kind === "friend_accepted") {
       navigate("/friends");
-    } else if (item.kind === "like" || item.kind === "comment") {
+    } else if (item.kind === "like" || item.kind === "comment" || item.kind === "reply") {
       navigate(`/?post=${item.entity_id ?? ""}`);
     } else if (item.kind === "direct_message" && item.entity_id) {
       navigate(`/chats?conversation=${item.entity_id}`);
     } else if (item.kind === "room_invitation") {
       navigate("/notifications");
-    } else if (item.kind === "room_join_approved" && item.entity_id) {
+    } else if ((item.kind === "room_join_approved" || item.kind === "room_member_joined") && item.entity_id) {
       navigate(`/rooms/${item.entity_id}`);
     } else if (item.kind === "room_join_request" && item.entity_id) {
       navigate(`/rooms/${item.entity_id}`);

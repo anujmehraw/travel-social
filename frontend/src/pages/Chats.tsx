@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronLeft, MessageCircle, Search, Send, UserPlus } from "lucide-react";
 import { useAuth } from "../auth";
@@ -24,6 +24,20 @@ type DirectMessage = {
   created_at: string;
 };
 
+function localDayKey(date: Date) {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+function formatDayLabel(date: Date, today: Date) {
+  const dateDay = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const todayDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const dayDifference = (todayDay - dateDay) / 86_400_000;
+
+  if (dayDifference === 0) return "Today";
+  if (dayDifference === 1) return "Yesterday";
+  return date.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+}
+
 export default function Chats() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -48,6 +62,17 @@ export default function Chats() {
         .includes(filter.toLowerCase())
     ),
     [conversations, filter]
+  );
+  const chronologicalMessages = useMemo(
+    () => messages
+      .map((item, index) => ({ item, index, timestamp: Date.parse(item.created_at) }))
+      .sort((a, b) => {
+        const aTimestamp = Number.isNaN(a.timestamp) ? Number.POSITIVE_INFINITY : a.timestamp;
+        const bTimestamp = Number.isNaN(b.timestamp) ? Number.POSITIVE_INFINITY : b.timestamp;
+        return aTimestamp - bTimestamp || a.index - b.index;
+      })
+      .map(({ item }) => item),
+    [messages]
   );
 
   async function refreshConversations() {
@@ -227,12 +252,29 @@ export default function Chats() {
               <div className="flex flex-1 flex-col gap-3 overflow-y-auto bg-stone-50 p-5">
                 {loadedConversationId !== selectedConversation.id ? (
                   <p className="m-auto text-sm text-stone-500">Loading messages...</p>
-                ) : messages.length ? messages.map((item) => (
-                  <article key={item.id} className={`max-w-[85%] rounded-2xl p-3 text-sm leading-6 ${item.sender_id === user?.id ? "self-end rounded-tr-sm bg-orange-800 text-white" : "self-start rounded-tl-sm border border-stone-200 bg-white text-stone-700"}`}>
-                    <p className="whitespace-pre-wrap">{item.content}</p>
-                    <time className={`mt-1 block text-[11px] ${item.sender_id === user?.id ? "text-orange-100" : "text-stone-400"}`}>{new Date(item.created_at).toLocaleString()}</time>
-                  </article>
-                )                ) : (
+                ) : chronologicalMessages.length ? chronologicalMessages.map((item, index) => {
+                  const date = new Date(item.created_at);
+                  const dayKey = localDayKey(date);
+                  const previousDate = index > 0 ? new Date(chronologicalMessages[index - 1].created_at) : null;
+                  const dayChanged = !previousDate || localDayKey(previousDate) !== dayKey;
+                  return (
+                    <Fragment key={item.id}>
+                      {dayChanged && (
+                        <div className="flex justify-center">
+                          <time dateTime={item.created_at} className="rounded-full bg-stone-200 px-3 py-1 text-xs text-stone-600">
+                            {formatDayLabel(date, new Date())}
+                          </time>
+                        </div>
+                      )}
+                      <article className={`max-w-[85%] rounded-2xl p-3 text-sm leading-6 ${item.sender_id === user?.id ? "self-end rounded-tr-sm bg-orange-800 text-white" : "self-start rounded-tl-sm border border-stone-200 bg-white text-stone-700"}`}>
+                        <p className="whitespace-pre-wrap">{item.content}</p>
+                        <time dateTime={item.created_at} className={`mt-1 block text-[11px] ${item.sender_id === user?.id ? "text-orange-100" : "text-stone-400"}`}>
+                          {date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+                        </time>
+                      </article>
+                    </Fragment>
+                  );
+                }) : (
                   <p className="m-auto text-center text-sm text-stone-500">No messages yet.</p>
                 )}
               </div>

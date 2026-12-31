@@ -22,6 +22,7 @@ export type Post = {
 export type Comment = {
   id: string;
   post_id: string;
+  parent_comment_id: string | null;
   author_id: string;
   content: string;
   created_at: string;

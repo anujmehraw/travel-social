@@ -280,6 +280,7 @@ create policy "Users can delete their own private post images"
 create table if not exists public.comments (
   id uuid primary key default gen_random_uuid(),
   post_id uuid not null references public.posts (id) on delete cascade,
+  parent_comment_id uuid references public.comments (id) on delete cascade,
   author_id uuid not null references auth.users (id) on delete cascade,
   content text not null check (char_length(content) between 1 and 1000),
   created_at timestamptz not null default now(),
@@ -287,6 +288,7 @@ create table if not exists public.comments (
 );
 
 alter table public.comments add column if not exists updated_at timestamptz not null default now();
+alter table public.comments add column if not exists parent_comment_id uuid references public.comments (id) on delete cascade;
 
 create table if not exists public.post_likes (
   post_id uuid not null references public.posts (id) on delete cascade,
@@ -434,6 +436,33 @@ create index if not exists posts_created_at_idx
   on public.posts (created_at desc);
 create index if not exists comments_post_created_at_idx
   on public.comments (post_id, created_at);
+create index if not exists comments_parent_comment_idx
+  on public.comments (parent_comment_id, created_at);
+
+create or replace function public.validate_comment_parent()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.parent_comment_id is not null and not exists (
+    select 1
+    from public.comments parent
+    where parent.id = new.parent_comment_id
+      and parent.post_id = new.post_id
+      and parent.parent_comment_id is null
+  ) then
+    raise exception 'Replies must target a top-level comment on the same post.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists validate_comment_parent on public.comments;
+create trigger validate_comment_parent
+  before insert or update of parent_comment_id, post_id on public.comments
+  for each row execute function public.validate_comment_parent();
 create index if not exists stories_expires_at_idx
   on public.stories (expires_at desc);
 create index if not exists room_messages_room_created_at_idx
@@ -565,7 +594,8 @@ select
   c.updated_at,
   pr.username,
   pr.display_name,
-  pr.avatar_url
+  pr.avatar_url,
+  c.parent_comment_id
 from public.comments c
 left join public.profiles pr on pr.user_id = c.author_id;
 
@@ -965,13 +995,6 @@ begin
     if target_user_id = new.user_id then return new; end if;
     insert into public.notifications (user_id, actor_id, kind, entity_id, message)
     values (target_user_id, new.user_id, notification_kind, target_entity_id, notification_message);
-  elsif tg_table_name = 'comments' then
-    select author_id into target_user_id from public.posts where id = new.post_id;
-    notification_kind := 'comment';
-    notification_message := 'Someone commented on your travel story.';
-    if target_user_id = new.author_id then return new; end if;
-    insert into public.notifications (user_id, actor_id, kind, entity_id, message)
-    values (target_user_id, new.author_id, notification_kind, new.post_id, notification_message);
   elsif tg_table_name = 'follows' then
     if new.follower_id = new.following_id then return new; end if;
     insert into public.notifications (user_id, actor_id, kind, entity_id, message)
@@ -994,6 +1017,37 @@ begin
     insert into public.notifications (user_id, actor_id, kind, entity_id, message)
     values (target_user_id, new.sender_id, 'direct_message', new.conversation_id, 'You received a new travel message.');
   end if;
+  return new;
+end;
+$$;
+
+create or replace function public.notify_comment_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  target_user_id uuid;
+  notification_kind text;
+  notification_message text;
+begin
+  if new.parent_comment_id is not null then
+    select author_id into target_user_id
+    from public.comments
+    where id = new.parent_comment_id and post_id = new.post_id;
+    notification_kind := 'reply';
+    notification_message := 'Someone replied to your comment.';
+  else
+    select author_id into target_user_id from public.posts where id = new.post_id;
+    notification_kind := 'comment';
+    notification_message := 'Someone commented on your travel story.';
+  end if;
+
+  if target_user_id is null or target_user_id = new.author_id then return new; end if;
+
+  insert into public.notifications (user_id, actor_id, kind, entity_id, message)
+  values (target_user_id, new.author_id, notification_kind, new.post_id, notification_message);
   return new;
 end;
 $$;
@@ -1029,7 +1083,7 @@ create trigger notify_post_like after insert on public.post_likes
 for each row execute function public.notify_social_activity();
 drop trigger if exists notify_post_comment on public.comments;
 create trigger notify_post_comment after insert on public.comments
-for each row execute function public.notify_social_activity();
+for each row execute function public.notify_comment_activity();
 drop trigger if exists notify_new_follow on public.follows;
 create trigger notify_new_follow after insert on public.follows
 for each row execute function public.notify_social_activity();
@@ -1046,6 +1100,38 @@ execute function public.notify_social_activity();
 drop trigger if exists notify_direct_message on public.direct_messages;
 create trigger notify_direct_message after insert on public.direct_messages
 for each row execute function public.notify_social_activity();
+
+create or replace function public.notify_room_member_joined()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  room_name text;
+begin
+  select name into room_name
+  from public.rooms
+  where id = new.room_id;
+
+  insert into public.notifications (user_id, actor_id, kind, entity_id, message)
+  select
+    rm.user_id,
+    new.user_id,
+    'room_member_joined',
+    new.room_id,
+    'A traveler joined "' || room_name || '".'
+  from public.room_members rm
+  where rm.room_id = new.room_id
+    and rm.user_id <> new.user_id;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists notify_room_member_joined on public.room_members;
+create trigger notify_room_member_joined after insert on public.room_members
+for each row execute function public.notify_room_member_joined();
 
 create or replace function public.add_room_creator_as_member()
 returns trigger
@@ -1085,8 +1171,9 @@ alter table public.direct_messages enable row level security;
 alter table public.friend_requests enable row level security;
 
 alter table public.notifications drop constraint if exists notifications_kind_check;
+-- room_member_joined is emitted when an existing room gains a traveler.
 alter table public.notifications add constraint notifications_kind_check
-  check (kind in ('like', 'comment', 'follow', 'room_invitation', 'room_join_request', 'room_join_approved', 'direct_message', 'friend_request', 'friend_accepted'));
+  check (kind in ('like', 'comment', 'reply', 'follow', 'room_invitation', 'room_join_request', 'room_join_approved', 'direct_message', 'friend_request', 'friend_accepted', 'room_member_joined'));
 
 drop policy if exists "Authenticated users can read profiles" on public.profiles;
 create policy "Authenticated users can read profiles"
@@ -1319,6 +1406,17 @@ create policy "Users can leave rooms"
       select 1 from public.rooms
       where rooms.id = room_members.room_id
         and rooms.creator_id <> (select auth.uid())
+    )
+  );
+drop policy if exists "Room creators can remove members" on public.room_members;
+create policy "Room creators can remove members"
+  on public.room_members for delete to authenticated
+  using (
+    user_id <> (select auth.uid())
+    and exists (
+      select 1 from public.rooms
+      where rooms.id = room_members.room_id
+        and rooms.creator_id = (select auth.uid())
     )
   );
 

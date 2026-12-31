@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ImagePlus, LockKeyhole, MapPin, Plus, Settings, Shield, UserMinus, Users } from "lucide-react";
+import { ArrowLeft, LockKeyhole, MapPin, Plus, Settings, Shield, UserMinus, Users } from "lucide-react";
 import type { Community, CommunityRecord, Post } from "../data";
 import { communities as featuredCommunities, toCommunity } from "../data";
+import ImageUploadField from "../components/ImageUploadField";
 import PostCard from "../components/PostCard";
 import { apiRequest } from "../lib/api";
 import { uploadImage, uploadPrivateCommunityImage } from "../lib/uploads";
@@ -490,35 +491,15 @@ export default function CommunityPage() {
               Community color
               <input name="theme_color" type="color" defaultValue={community.theme_color ?? "#512c58"} className="h-10 w-14 rounded-lg border border-stone-200 p-1" />
             </label>
-            <label className="text-sm font-medium text-stone-700 sm:col-span-2">
-              Cover image <span className="font-normal text-stone-500">(JPEG, PNG, WebP or GIF · up to 5 MB)</span>
-              <span className="mt-2 flex flex-col gap-3 rounded-xl border border-dashed border-stone-300 p-3 sm:flex-row sm:items-center">
-                {(coverPreview || community.image) ? (
-                  <img src={coverPreview || community.image} alt="Community cover preview" className="h-28 w-full rounded-lg object-cover sm:w-44" />
-                ) : (
-                  <span className="flex h-20 items-center justify-center gap-2 rounded-lg bg-stone-50 text-sm text-stone-500 sm:w-44">
-                    <ImagePlus size={20} /> Choose a cover
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <input
-                    name="cover_file"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
-                    aria-label="Choose a community cover image"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0] ?? null;
-                      setCoverFile(file);
-                      setCoverPreview(file ? URL.createObjectURL(file) : "");
-                    }}
-                    className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:font-semibold file:text-orange-900 hover:file:bg-orange-100"
-                  />
-                  <span className="mt-1 block text-xs font-normal text-stone-500">
-                    {coverFile ? `${coverFile.name} · ${(coverFile.size / 1024 / 1024).toFixed(1)} MB` : "Select an image to replace the current cover"}
-                  </span>
-                </span>
-              </span>
-            </label>
+            <ImageUploadField
+              label="Cover image"
+              previewUrl={coverPreview || community.image || undefined}
+              onImageReady={(file) => {
+                setCoverFile(file);
+                setCoverPreview(URL.createObjectURL(file));
+              }}
+              className="sm:col-span-2"
+            />
           </div>
           {communityError && <p role="alert" className="mt-4 text-sm text-red-700">{communityError}</p>}
           <div className="mt-5 flex justify-end gap-2">
@@ -609,15 +590,7 @@ export default function CommunityPage() {
             rows={4}
             className="w-full resize-y rounded-xl border border-stone-200 px-4 py-3 text-sm leading-6 outline-none focus:border-orange-600"
           />
-          <label className="block text-sm font-medium text-stone-600">
-            <span className="mb-2 flex items-center gap-2"><ImagePlus size={17} /> Photo (optional)</span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              onChange={(event) => setImageFile(event.target.files?.[0] ?? null)}
-              className="block w-full text-sm font-normal text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-orange-900 hover:file:bg-orange-100"
-            />
-          </label>
+          <ImageUploadField label="Photo (optional)" onImageReady={setImageFile} />
           {postError && <p role="alert" className="text-sm text-red-700">{postError}</p>}
           <div className="flex justify-end gap-2">
             <button

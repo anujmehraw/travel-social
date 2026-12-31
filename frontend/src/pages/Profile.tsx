@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { CalendarDays, Camera, ImagePlus, MapPin, Pencil, Plus, Users } from "lucide-react";
+import { CalendarDays, Camera, MapPin, Pencil, Plus, Users } from "lucide-react";
 import { useAuth } from "../auth";
 import type { FriendshipState, Post, TravelRoom, UserSummary } from "../data";
+import ImageUploadField from "../components/ImageUploadField";
 import PostCard from "../components/PostCard";
 import FriendActions from "../components/FriendActions";
 import { apiRequest } from "../lib/api";
@@ -152,6 +153,7 @@ export default function Profile() {
       setter(await uploadImage(file, "profiles"));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not upload profile image.");
+      throw failure;
     } finally {
       setImageUploading(false);
     }
@@ -290,20 +292,8 @@ export default function Profile() {
           <label className="text-sm font-medium text-stone-700 sm:col-span-2">Bio
             <textarea value={bio} onChange={(event) => setBio(event.target.value)} maxLength={300} rows={3} className="mt-1.5 w-full rounded-xl border border-stone-300 px-3 py-2.5 font-normal outline-none focus:border-orange-600" />
           </label>
-          <label className="text-sm font-medium text-stone-700">Profile photo
-            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void uploadProfileImage(file, setAvatarUrl);
-            }} className="mt-2 block w-full text-xs text-stone-500 file:mr-2 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:text-xs file:font-medium file:text-orange-900" />
-            <span className="mt-1 block text-xs font-normal text-stone-500">Choose a JPEG, PNG, WebP, or GIF up to 5 MB.</span>
-          </label>
-          <label className="text-sm font-medium text-stone-700">Cover photo
-            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void uploadProfileImage(file, setCoverUrl);
-            }} className="mt-2 block w-full text-xs text-stone-500 file:mr-2 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:text-xs file:font-medium file:text-orange-900" />
-            <span className="mt-1 block text-xs font-normal text-stone-500">Choose a JPEG, PNG, WebP, or GIF up to 5 MB.</span>
-          </label>
+          <ImageUploadField label="Profile photo" onImageReady={(file) => uploadProfileImage(file, setAvatarUrl)} />
+          <ImageUploadField label="Cover photo" onImageReady={(file) => uploadProfileImage(file, setCoverUrl)} />
           <div className="flex justify-end sm:col-span-2">
             <button disabled={saving || imageUploading} className="rounded-xl bg-orange-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-orange-900 disabled:opacity-60">{imageUploading ? "Uploading image..." : saving ? "Saving..." : "Save profile"}</button>
           </div>
@@ -399,15 +389,7 @@ export default function Profile() {
               aria-label="Post location"
               className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-orange-600"
             />
-            <label className="block text-sm text-stone-600">
-              <span className="mb-2 flex items-center gap-2"><ImagePlus size={17} /> Photo (optional)</span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                onChange={(event) => setPostImage(event.target.files?.[0] ?? null)}
-                className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-orange-900"
-              />
-            </label>
+            <ImageUploadField label="Photo (optional)" onImageReady={setPostImage} />
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowPostComposer(false)} className="min-h-11 rounded-lg px-4 text-sm text-stone-600 hover:bg-stone-100">
                 Cancel

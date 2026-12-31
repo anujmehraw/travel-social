@@ -4,6 +4,7 @@ import { ArrowRight, Plus, Search } from "lucide-react";
 import { useAuth } from "../auth";
 import type { Post } from "../data";
 import PostCard from "../components/PostCard";
+import ImageUploadField from "../components/ImageUploadField";
 import { apiRequest } from "../lib/api";
 import { uploadImage } from "../lib/uploads";
 
@@ -149,15 +150,7 @@ export default function Home() {
                 />
               </label>
             </div>
-            <label className="block text-xs font-medium text-stone-600">
-              Photo (optional, up to 5 MB)
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                onChange={(event) => setImageFile(event.target.files?.[0] ?? null)}
-                className="mt-1.5 block w-full text-sm text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-orange-900 hover:file:bg-orange-100"
-              />
-            </label>
+            <ImageUploadField label="Photo (optional)" onImageReady={setImageFile} />
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowComposer(false)} className="rounded-lg px-4 py-2.5 text-sm text-stone-600 hover:bg-stone-100">
                 Cancel

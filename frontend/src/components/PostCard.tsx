@@ -5,6 +5,7 @@ import {
   Heart,
   MapPin,
   MessageCircle,
+  CornerUpLeft,
   Pencil,
   Share2,
   Trash2,
@@ -47,6 +48,7 @@ export default function PostCard({ post, onChanged, canModerate = false }: Props
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [commentText, setCommentText] = useState("");
+  const [replyingTo, setReplyingTo] = useState<{ id: string; author: string } | null>(null);
   const [commentCount, setCommentCount] = useState(post.comment_count);
   const [editingPost, setEditingPost] = useState(false);
   const [content, setContent] = useState(post.content);
@@ -118,10 +120,14 @@ export default function PostCard({ post, onChanged, canModerate = false }: Props
     try {
       const comment = await apiRequest<Comment>(`/api/posts/${post.id}/comments`, {
         method: "POST",
-        body: JSON.stringify({ content: trimmedComment }),
+        body: JSON.stringify({
+          content: trimmedComment,
+          ...(replyingTo ? { parent_comment_id: replyingTo.id } : {}),
+        }),
       });
       setComments((existing) => [...existing, comment]);
       setCommentText("");
+      setReplyingTo(null);
       setCommentsLoaded(true);
       setCommentCount((count) => count + 1);
     } catch (failure) {
@@ -188,8 +194,13 @@ export default function PostCard({ post, onChanged, canModerate = false }: Props
     setError("");
     try {
       await apiRequest<void>(`/api/posts/${post.id}/comments/${commentId}`, { method: "DELETE" });
-      setComments((existing) => existing.filter((comment) => comment.id !== commentId));
-      setCommentCount((count) => Math.max(0, count - 1));
+      const removedCount = comments.filter((comment) =>
+        comment.id === commentId || comment.parent_comment_id === commentId
+      ).length;
+      setComments((existing) => existing.filter((comment) =>
+        comment.id !== commentId && comment.parent_comment_id !== commentId
+      ));
+      setCommentCount((count) => Math.max(0, count - removedCount));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not delete your comment.");
     } finally {
@@ -210,6 +221,74 @@ export default function PostCard({ post, onChanged, canModerate = false }: Props
         setError("Could not share this story from your browser.");
       }
     }
+  }
+
+  function renderComment(comment: Comment, isReply = false) {
+    const commentAuthor = comment.display_name || comment.username || "Traveler";
+    const ownsComment = comment.author_id === user?.id;
+    const canDeleteComment = ownsComment || isAuthor || canModerate;
+    return (
+      <div key={comment.id} className={`flex gap-3 ${isReply ? "ml-10 border-l border-stone-200 pl-3" : ""}`}>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-stone-100 text-xs font-medium text-stone-700">
+          {comment.avatar_url ? (
+            <img src={comment.avatar_url} alt="" className="h-full w-full object-cover" />
+          ) : initials(commentAuthor)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-stone-800">
+            {commentAuthor} <span className="font-normal text-stone-400">· {formatDate(comment.created_at)}</span>
+          </p>
+          {editingComment === comment.id ? (
+            <form onSubmit={(event) => saveComment(event, comment.id)} className="mt-2 flex gap-2">
+              <input
+                value={editCommentText}
+                onChange={(event) => setEditCommentText(event.target.value)}
+                maxLength={1000}
+                required
+                aria-label="Edit comment"
+                className="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-orange-600"
+              />
+              <button disabled={busy} className="text-sm font-medium text-orange-800">Save</button>
+            </form>
+          ) : (
+            <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-stone-600">{comment.content}</p>
+          )}
+          {editingComment !== comment.id && (
+            <div className="mt-1 flex gap-3">
+              {!isReply && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyingTo({ id: comment.id, author: commentAuthor });
+                    setCommentText("");
+                  }}
+                  className="inline-flex items-center gap-1 text-xs text-stone-500 hover:text-orange-800"
+                >
+                  <CornerUpLeft size={13} /> Reply
+                </button>
+              )}
+              {ownsComment && (
+                <button
+                  onClick={() => {
+                    setEditingComment(comment.id);
+                    setEditCommentText(comment.content);
+                  }}
+                  disabled={busy}
+                  className="text-xs text-stone-500 hover:text-orange-800"
+                >
+                  Edit
+                </button>
+              )}
+              {canDeleteComment && (
+                <button onClick={() => void deleteComment(comment.id)} disabled={busy} className="text-xs text-stone-500 hover:text-rose-700">
+                  Delete
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -356,65 +435,28 @@ export default function PostCard({ post, onChanged, canModerate = false }: Props
         {commentsOpen && (
           <section className="mt-4 border-t border-stone-100 pt-4" aria-label="Comments">
             <div className="space-y-4">
-              {comments.map((comment) => {
-                const commentAuthor = comment.display_name || comment.username || "Traveler";
-                const ownsComment = comment.author_id === user?.id;
-                const canDeleteComment = ownsComment || isAuthor || canModerate;
-                return (
-                  <div key={comment.id} className="flex gap-3">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-stone-100 text-xs font-medium text-stone-700">
-                      {comment.avatar_url ? (
-                        <img src={comment.avatar_url} alt="" className="h-full w-full object-cover" />
-                      ) : initials(commentAuthor)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-stone-800">
-                        {commentAuthor} <span className="font-normal text-stone-400">· {formatDate(comment.created_at)}</span>
-                      </p>
-                      {editingComment === comment.id ? (
-                        <form onSubmit={(event) => saveComment(event, comment.id)} className="mt-2 flex gap-2">
-                          <input
-                            value={editCommentText}
-                            onChange={(event) => setEditCommentText(event.target.value)}
-                            maxLength={1000}
-                            required
-                            aria-label="Edit comment"
-                            className="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-orange-600"
-                          />
-                          <button disabled={busy} className="text-sm font-medium text-orange-800">Save</button>
-                        </form>
-                      ) : (
-                        <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-stone-600">{comment.content}</p>
-                      )}
-                      {canDeleteComment && editingComment !== comment.id && (
-                        <div className="mt-1 flex gap-3">
-                          {ownsComment && <button
-                            onClick={() => {
-                              setEditingComment(comment.id);
-                              setEditCommentText(comment.content);
-                            }}
-                            disabled={busy}
-                            className="text-xs text-stone-500 hover:text-orange-800"
-                          >
-                            Edit
-                          </button>}
-                          <button onClick={() => deleteComment(comment.id)} disabled={busy} className="text-xs text-stone-500 hover:text-rose-700">
-                            Delete
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              {comments.filter((comment) => !comment.parent_comment_id).map((comment) => (
+                <div key={comment.id} className="space-y-3">
+                  {renderComment(comment)}
+                  {comments
+                    .filter((reply) => reply.parent_comment_id === comment.id)
+                    .map((reply) => renderComment(reply, true))}
+                </div>
+              ))}
             </div>
+            {replyingTo && (
+              <div className="mt-4 flex items-center gap-2 text-xs text-stone-500">
+                  Replying to @{replyingTo.author}
+                  <button type="button" onClick={() => setReplyingTo(null)} className="font-semibold text-stone-600 hover:text-stone-900">Cancel</button>
+              </div>
+            )}
             <form onSubmit={submitComment} className="mt-4 flex gap-2">
               <input
                 value={commentText}
                 onChange={(event) => setCommentText(event.target.value)}
                 maxLength={1000}
                 required
-                placeholder="Write a comment..."
+                placeholder={replyingTo ? `Reply to ${replyingTo.author}...` : "Write a comment..."}
                 aria-label="Write a comment"
                 className="min-w-0 flex-1 rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-orange-600"
               />

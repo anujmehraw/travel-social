@@ -339,12 +339,31 @@ app.get("/api/posts/:postId/comments", async (req, res) => {
 
 app.post("/api/posts/:postId/comments", async (req, res) => {
   const supabase = getSupabase(req);
+  const body = getBody(req);
+  const postId = getParam(req, "postId");
+  const parentCommentId = optionalUuid(body, "parent_comment_id");
+  if (parentCommentId) {
+    const { data: parent, error: parentError } = await supabase
+      .from("comments")
+      .select("id, post_id, parent_comment_id")
+      .eq("id", parentCommentId)
+      .eq("post_id", postId)
+      .maybeSingle();
+    throwOnDatabaseError(parentError);
+    if (!parent) {
+      throw new ApiError(404, "The comment you are replying to was not found.");
+    }
+    if (parent.parent_comment_id) {
+      throw new ApiError(400, "Replies must be attached to a top-level comment.");
+    }
+  }
   const { data: inserted, error } = await supabase
     .from("comments")
     .insert({
-      post_id: getParam(req, "postId"),
+      post_id: postId,
+      parent_comment_id: parentCommentId,
       author_id: getUserId(req),
-      content: requiredString(getBody(req), "content", 1000),
+      content: requiredString(body, "content", 1000),
     })
     .select()
     .single();
@@ -1504,6 +1523,36 @@ app.delete("/api/rooms/:roomId/membership", async (req, res) => {
   res.status(204).end();
 });
 
+app.delete("/api/rooms/:roomId/members/:memberId", async (req, res) => {
+  const roomId = getParam(req, "roomId");
+  const memberId = getParam(req, "memberId");
+  if (memberId === getUserId(req)) {
+    throw new ApiError(400, "Room creators cannot remove themselves.");
+  }
+  const { data, error } = await getSupabase(req)
+    .from("room_members")
+    .delete()
+    .eq("room_id", roomId)
+    .eq("user_id", memberId)
+    .select("user_id")
+    .maybeSingle();
+  throwOnDatabaseError(error);
+  if (!data) {
+    throw new ApiError(404, "Member not found or only the room creator can remove members.");
+  }
+  res.status(204).end();
+});
+
+app.get("/api/rooms/:roomId/invitations", async (req, res) => {
+  const { data, error } = await getSupabase(req)
+    .from("room_invitations")
+    .select("invitee_id, status")
+    .eq("room_id", getParam(req, "roomId"))
+    .eq("status", "pending");
+  throwOnDatabaseError(error);
+  res.json(data ?? []);
+});
+
 app.post("/api/rooms/:roomId/invitations", async (req, res) => {
   const body = getBody(req);
   const supabase = getSupabase(req);
@@ -1531,6 +1580,16 @@ app.post("/api/rooms/:roomId/invitations", async (req, res) => {
   }
   if (inviteeId === getUserId(req)) {
     throw new ApiError(400, "You cannot invite yourself.");
+  }
+  const { data: membership, error: membershipError } = await supabase
+    .from("room_members")
+    .select("user_id")
+    .eq("room_id", getParam(req, "roomId"))
+    .eq("user_id", inviteeId)
+    .maybeSingle();
+  throwOnDatabaseError(membershipError);
+  if (membership) {
+    throw new ApiError(409, "This traveler is already a room member.");
   }
   const { data, error } = await supabase
     .from("room_invitations")
@@ -1612,6 +1671,16 @@ app.get("/api/notifications", async (req, res) => {
     .limit(100);
   throwOnDatabaseError(error);
   res.json(data);
+});
+
+app.get("/api/notifications/unread-count", async (req, res) => {
+  const { count, error } = await getSupabase(req)
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", getUserId(req))
+    .is("read_at", null);
+  throwOnDatabaseError(error);
+  res.json({ count: count ?? 0 });
 });
 
 app.patch("/api/notifications/read", async (req, res) => {

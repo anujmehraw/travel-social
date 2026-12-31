@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Bookmark,
   Compass,
@@ -11,7 +11,11 @@ import {
   UserRound,
   Bell,
   X,
+  LogOut,
+  Settings,
 } from "lucide-react";
+import { useAuth } from "../auth";
+import { apiRequest } from "../lib/api";
 import ThemeToggle from "./ThemeToggle";
 
 const sections = [
@@ -67,9 +71,133 @@ function getActiveSection(pathname: string) {
 }
 
 export default function Navbar() {
-  const [mobileOpen, setMobileOpen] = useState(false);
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { user, signOut } = useAuth();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [drawerMounted, setDrawerMounted] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileMounted, setProfileMounted] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationError, setNotificationError] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const drawerTimer = useRef<number | null>(null);
+  const profileTimer = useRef<number | null>(null);
+  const touchStartY = useRef<number | null>(null);
   const activeSection = getActiveSection(pathname);
+  const userId = user?.id;
+  const displayName = typeof user?.user_metadata?.display_name === "string"
+    ? user.user_metadata.display_name
+    : typeof user?.user_metadata?.full_name === "string"
+      ? user.user_metadata.full_name
+      : user?.email?.split("@")[0] ?? "Traveler";
+  const avatarUrl = typeof user?.user_metadata?.avatar_url === "string"
+    ? user.user_metadata.avatar_url
+    : null;
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    const loadUnreadCount = async () => {
+      try {
+        const response = await apiRequest<{ count: number }>("/api/notifications/unread-count");
+        if (active) {
+          setUnreadCount(response.count);
+          setNotificationError("");
+        }
+      } catch (failure) {
+        if (active) {
+          setNotificationError(failure instanceof Error ? failure.message : "Could not load notifications.");
+        }
+      }
+    };
+    void loadUnreadCount();
+    const interval = window.setInterval(() => void loadUnreadCount(), 30_000);
+    const handleNotificationUpdate = () => void loadUnreadCount();
+    window.addEventListener("hermes-notifications-updated", handleNotificationUpdate);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("hermes-notifications-updated", handleNotificationUpdate);
+    };
+  }, [userId, pathname]);
+
+  useEffect(() => {
+    if (drawerMounted || profileMounted) {
+      const previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      return () => {
+        document.body.style.overflow = previousOverflow;
+      };
+    }
+  }, [drawerMounted, profileMounted]);
+
+  useEffect(() => () => {
+    if (drawerTimer.current !== null) window.clearTimeout(drawerTimer.current);
+    if (profileTimer.current !== null) window.clearTimeout(profileTimer.current);
+  }, []);
+
+  function openDrawer() {
+    if (drawerTimer.current !== null) window.clearTimeout(drawerTimer.current);
+    setDrawerMounted(true);
+    requestAnimationFrame(() => setMobileOpen(true));
+  }
+
+  const closeDrawer = useCallback(() => {
+    setMobileOpen(false);
+    if (drawerTimer.current !== null) window.clearTimeout(drawerTimer.current);
+    drawerTimer.current = window.setTimeout(() => setDrawerMounted(false), 220);
+  }, []);
+
+  function openProfileSheet() {
+    if (profileTimer.current !== null) window.clearTimeout(profileTimer.current);
+    setProfileMounted(true);
+    requestAnimationFrame(() => setProfileOpen(true));
+  }
+
+  const closeProfileSheet = useCallback(() => {
+    setProfileOpen(false);
+    if (profileTimer.current !== null) window.clearTimeout(profileTimer.current);
+    profileTimer.current = window.setTimeout(() => setProfileMounted(false), 220);
+  }, []);
+
+  async function logout() {
+    setProfileError("");
+    try {
+      await signOut();
+      navigate("/login", { replace: true });
+    } catch (failure) {
+      setProfileError(failure instanceof Error ? failure.message : "Could not sign out.");
+    }
+  }
+
+  useEffect(() => {
+    if (!mobileOpen && !profileOpen) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        if (profileOpen) closeProfileSheet();
+        if (mobileOpen) closeDrawer();
+      }
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [closeDrawer, closeProfileSheet, mobileOpen, profileOpen]);
+
+  const notificationLink = (
+    <Link
+      to="/notifications"
+      aria-label={notificationError ? `Notifications unavailable: ${notificationError}` : `Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
+      title={notificationError || "Notifications"}
+      className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-stone-700 transition hover:bg-stone-100 hover:text-[#512c58] lg:text-white lg:hover:bg-white/10 lg:hover:text-white"
+    >
+      <Bell size={19} strokeWidth={1.8} />
+      {unreadCount > 0 && (
+        <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-none text-white">
+          {unreadCount > 99 ? "99+" : unreadCount}
+        </span>
+      )}
+    </Link>
+  );
 
   const sectionLinks = (
     <nav aria-label={`${activeSection.label} navigation`} className="space-y-1">
@@ -78,7 +206,7 @@ export default function Navbar() {
           key={to}
           to={to}
           end={to === "/"}
-          onClick={() => setMobileOpen(false)}
+          onClick={closeDrawer}
           className={({ isActive }) =>
             `flex items-center gap-3 rounded-md px-3 py-2.5 text-sm transition ${
               isActive
@@ -174,14 +302,17 @@ export default function Navbar() {
           <Compass size={16} />
           Search people, communities, and places
         </Link>
-        <Link
-          to="/profile"
-          aria-label="Your profile"
-          data-tooltip="Your profile"
-          className="icon-tooltip ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f6edff] text-sm font-semibold text-[#421b4a]"
-        >
-          <UserRound size={17} />
-        </Link>
+        <div className="ml-auto flex items-center gap-2">
+          {notificationLink}
+          <Link
+            to="/profile"
+            aria-label="Your profile"
+            data-tooltip="Your profile"
+            className="icon-tooltip flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#f6edff] text-sm font-semibold text-[#421b4a]"
+          >
+            {avatarUrl ? <img src={avatarUrl} alt="" className="h-full w-full object-cover" /> : <UserRound size={17} />}
+          </Link>
+        </div>
       </header>
 
       <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-stone-200 bg-white px-4 lg:hidden">
@@ -194,8 +325,18 @@ export default function Navbar() {
         </NavLink>
         <div className="flex items-center gap-2">
           <ThemeToggle compact />
+          {notificationLink}
           <button
-            onClick={() => setMobileOpen(!mobileOpen)}
+            type="button"
+            onClick={openProfileSheet}
+            aria-label="Open your profile menu"
+            title="Your profile"
+            className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-stone-200 bg-[#f6edff] text-[#421b4a] hover:bg-[#eee3f4]"
+          >
+            {avatarUrl ? <img src={avatarUrl} alt="" className="h-full w-full object-cover" /> : <UserRound size={19} />}
+          </button>
+          <button
+            onClick={mobileOpen ? closeDrawer : openDrawer}
             aria-label="Toggle navigation"
             data-tooltip={mobileOpen ? "Close navigation" : "Open navigation"}
             className="icon-tooltip flex min-h-11 min-w-11 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100"
@@ -205,13 +346,24 @@ export default function Navbar() {
         </div>
       </header>
 
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 bg-black/30 lg:hidden">
-          <aside className="flex h-full w-72 flex-col overflow-y-auto bg-[#512c58] p-5 text-white">
+      {drawerMounted && (
+        <div
+          className={`fixed inset-0 z-50 bg-black/40 transition-opacity duration-200 lg:hidden ${mobileOpen ? "opacity-100" : "opacity-0"}`}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeDrawer();
+          }}
+        >
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation"
+            onMouseDown={(event) => event.stopPropagation()}
+            className={`flex h-full w-[min(20rem,85vw)] flex-col overflow-y-auto bg-[#512c58] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-white shadow-xl transition-transform duration-200 ease-out ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
+          >
             <div className="mb-6 flex items-center justify-between">
               <span className="text-lg font-semibold">Hermes</span>
               <button
-                onClick={() => setMobileOpen(false)}
+                onClick={closeDrawer}
                 aria-label="Close navigation"
                 className="rounded-lg p-2 hover:bg-white/10"
               >
@@ -229,7 +381,7 @@ export default function Navbar() {
                       key={to}
                       to={to}
                       end={to === "/"}
-                      onClick={() => setMobileOpen(false)}
+                      onClick={closeDrawer}
                       className={({ isActive }) =>
                         `flex items-center gap-3 rounded-md px-3 py-2.5 text-sm ${
                           isActive
@@ -249,6 +401,63 @@ export default function Navbar() {
               <ThemeToggle />
             </div>
           </aside>
+        </div>
+      )}
+
+      {profileMounted && (
+        <div
+          className={`fixed inset-0 z-[60] flex items-end bg-black/45 transition-opacity duration-200 lg:hidden ${profileOpen ? "opacity-100" : "opacity-0"}`}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeProfileSheet();
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mobile-profile-title"
+            onMouseDown={(event) => event.stopPropagation()}
+            onTouchStart={(event) => { touchStartY.current = event.touches[0]?.clientY ?? null; }}
+            onTouchEnd={(event) => {
+              const endY = event.changedTouches[0]?.clientY;
+              if (touchStartY.current !== null && endY !== undefined && endY - touchStartY.current > 80) closeProfileSheet();
+              touchStartY.current = null;
+            }}
+            className={`max-h-[calc(100dvh-env(safe-area-inset-top))] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 shadow-2xl transition-transform duration-200 ease-out ${profileOpen ? "translate-y-0" : "translate-y-full"}`}
+          >
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-stone-300" />
+            <header className="flex items-center gap-3 border-b border-stone-100 pb-4">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#f6edff] font-semibold text-[#421b4a]">
+                {avatarUrl ? <img src={avatarUrl} alt="" className="h-full w-full object-cover" /> : displayName.charAt(0).toUpperCase()}
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 id="mobile-profile-title" className="truncate font-semibold text-stone-900">{displayName}</h2>
+                <p className="truncate text-sm text-stone-500">{user?.email}</p>
+              </div>
+              <button type="button" onClick={closeProfileSheet} aria-label="Close profile menu" className="rounded-lg p-2 text-stone-500 hover:bg-stone-100">
+                <X size={20} />
+              </button>
+            </header>
+            <nav aria-label="Profile options" className="space-y-1 py-3">
+              <Link to="/profile" onClick={closeProfileSheet} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium text-stone-700 hover:bg-stone-50">
+                <UserRound size={18} /> Profile and customization
+              </Link>
+              <Link to="/saved" onClick={closeProfileSheet} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium text-stone-700 hover:bg-stone-50">
+                <Bookmark size={18} /> Saved stories
+              </Link>
+              <Link to="/notifications" onClick={closeProfileSheet} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium text-stone-700 hover:bg-stone-50">
+                <Bell size={18} /> Notifications
+                {unreadCount > 0 && <span className="ml-auto rounded-full bg-rose-600 px-2 py-0.5 text-xs font-bold text-white">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+              </Link>
+              <div className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium text-stone-700">
+                <Settings size={18} /> Appearance
+                <span className="ml-auto"><ThemeToggle compact /></span>
+              </div>
+            </nav>
+            {profileError && <p role="alert" className="mb-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{profileError}</p>}
+            <button type="button" onClick={() => void logout()} className="flex min-h-12 w-full items-center gap-3 rounded-xl border-t border-stone-100 px-3 pt-3 text-left text-sm font-semibold text-rose-700 hover:bg-rose-50">
+              <LogOut size={18} /> Sign out
+            </button>
+          </section>
         </div>
       )}
 

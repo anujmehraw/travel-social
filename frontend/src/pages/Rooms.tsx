@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { Link, useSearchParams } from "react-router-dom";
 import { CalendarDays, MapPin, Plus, Search, Users } from "lucide-react";
 import type { TravelRoom } from "../data";
+import ImageUploadField from "../components/ImageUploadField";
 import { apiRequest } from "../lib/api";
 import { uploadImage } from "../lib/uploads";
 
@@ -34,6 +35,7 @@ export default function Rooms() {
   const [maxBudget, setMaxBudget] = useState("");
   const [earliest, setEarliest] = useState("");
   const [latest, setLatest] = useState("");
+  const [coverFile, setCoverFile] = useState<File | null>(null);
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -82,8 +84,7 @@ export default function Rooms() {
     setError("");
     setNotice("");
     try {
-      const coverFile = form.get("cover_file");
-      const coverUrl = coverFile instanceof File && coverFile.size > 0
+      const coverUrl = coverFile
         ? await uploadImage(coverFile, "rooms")
         : null;
       await apiRequest<TravelRoom>("/api/rooms", {
@@ -103,6 +104,7 @@ export default function Rooms() {
         }),
       });
       formElement.reset();
+      setCoverFile(null);
       setCreating(false);
       setNotice("Your travel room is live.");
       await loadRooms();
@@ -171,16 +173,14 @@ export default function Rooms() {
           <label className="text-sm font-medium text-stone-700 sm:col-span-2">Trip description
             <textarea name="description" maxLength={500} rows={3} placeholder="What are you planning to see and do?" className="mt-1.5 w-full rounded-xl border border-stone-300 px-3 py-2.5 font-normal outline-none focus:border-orange-600" />
           </label>
-          <label className="text-sm font-medium text-stone-700 sm:col-span-2">Cover image (optional, up to 5 MB)
-            <input name="cover_file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="mt-1.5 block w-full text-sm text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-orange-900" />
-          </label>
+          <ImageUploadField label="Cover image (optional)" onImageReady={setCoverFile} className="sm:col-span-2" />
           <fieldset className="flex gap-5 text-sm text-stone-700 sm:col-span-2">
             <legend className="mb-2 font-medium">Room access</legend>
             <label className="flex items-center gap-2"><input type="radio" name="is_public" value="public" defaultChecked /> Public</label>
             <label className="flex items-center gap-2"><input type="radio" name="is_public" value="private" /> Private (request or invite)</label>
           </fieldset>
           <div className="flex justify-end gap-2 sm:col-span-2">
-            <button type="button" onClick={() => setCreating(false)} className="rounded-xl px-4 py-2.5 text-sm text-stone-600 hover:bg-stone-100">Cancel</button>
+            <button type="button" onClick={() => { setCreating(false); setCoverFile(null); }} className="rounded-xl px-4 py-2.5 text-sm text-stone-600 hover:bg-stone-100">Cancel</button>
             <button disabled={saving} className="rounded-xl bg-orange-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-orange-900 disabled:opacity-60">{saving ? "Creating..." : "Create room"}</button>
           </div>
         </form>

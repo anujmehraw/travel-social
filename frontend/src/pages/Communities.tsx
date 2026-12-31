@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { ImagePlus, Plus, Search, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import type { Community, CommunityRecord } from "../data";
 import { communities as featuredCommunities, toCommunity } from "../data";
 import CommunityCard from "../components/CommunityCard";
+import ImageUploadField from "../components/ImageUploadField";
 import { apiRequest } from "../lib/api";
 import { uploadImage } from "../lib/uploads";
 
@@ -239,35 +240,15 @@ export default function Communities() {
                 </span>
               </span>
             </label>
-            <label className="text-sm font-medium text-stone-700 sm:col-span-2">
-              Cover image <span className="font-normal text-stone-500">(optional, up to 5 MB)</span>
-              <span className="mt-2 flex flex-col gap-3 rounded-xl border border-dashed border-stone-300 p-3 font-normal text-stone-500 sm:flex-row sm:items-center">
-                {coverPreview ? (
-                  <img src={coverPreview} alt="Selected community cover preview" className="h-28 w-full rounded-lg object-cover sm:w-44" />
-                ) : (
-                  <span className="flex h-20 items-center justify-center gap-2 rounded-lg bg-stone-50 text-sm sm:w-44">
-                    <ImagePlus size={20} /> Choose a cover
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <input
-                    name="cover_file"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
-                    aria-label="Choose a community cover image"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0] ?? null;
-                      setCoverFile(file);
-                      setCoverPreview(file ? URL.createObjectURL(file) : "");
-                    }}
-                    className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:font-semibold file:text-orange-900 hover:file:bg-orange-100"
-                  />
-                  <span className="mt-1 block text-xs">
-                    {coverFile ? `${coverFile.name} · ${(coverFile.size / 1024 / 1024).toFixed(1)} MB` : "JPEG, PNG, WebP or GIF"}
-                  </span>
-                </span>
-              </span>
-            </label>
+            <ImageUploadField
+              label="Cover image (optional)"
+              previewUrl={coverPreview}
+              onImageReady={(file) => {
+                setCoverFile(file);
+                setCoverPreview(URL.createObjectURL(file));
+              }}
+              className="sm:col-span-2"
+            />
           </div>
           {formError && (
             <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
