@@ -11,11 +11,11 @@ a service-role key in the backend.
    application tables, RLS policies, transactional room functions and the
    `travel-social` Storage bucket. It also installs a signup trigger that
    creates each new user's public profile from signup metadata.
-   Existing projects can apply the two additive updates in
-   [`supabase/migrations/`](./supabase/migrations/) instead: comment replies
-   and room membership notifications/creator-managed removals. Apply both
-   migration files to the same Supabase project before deploying the updated
-   API.
+   Existing projects should apply all additive updates in
+   [`supabase/migrations/`](./supabase/migrations/) to the same Supabase
+   project before deploying the updated API. These cover comment replies,
+   room membership notifications/creator-managed removals, and profile
+   customization fields.
 2. From the repository root, copy `backend/.env.example` to `backend/.env`
    and set your Supabase
    project URL and anon/public key. The backend loads this file itself, so the

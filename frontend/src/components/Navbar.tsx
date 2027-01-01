@@ -383,7 +383,7 @@ export default function Navbar() {
                       end={to === "/"}
                       onClick={closeDrawer}
                       className={({ isActive }) =>
-                        `flex items-center gap-3 rounded-md px-3 py-2.5 text-sm ${
+                        `flex min-h-11 items-center gap-3 rounded-md px-3 py-2.5 text-sm ${
                           isActive
                             ? "bg-[#f6edff] font-semibold text-[#421b4a]"
                             : "text-white/75 hover:bg-white/10 hover:text-white"

@@ -16,5 +16,9 @@ export default function ProtectedRoute() {
     return <Navigate to="/login" replace />;
   }
 
+  if (user.email && !user.email_confirmed_at) {
+    return <Navigate to="/signup?verification=required" replace />;
+  }
+
   return <Outlet />;
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   CalendarDays,
   Eye,
@@ -25,6 +25,7 @@ const travelInterests = [
 
 export default function Signup() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const today = new Date();
   today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
   const latestDateOfBirth = today.toISOString().slice(0, 10);
@@ -40,6 +41,9 @@ export default function Signup() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [resending, setResending] = useState(false);
+
+  const emailRedirectTo = `${window.location.origin}/auth/callback`;
 
   function toggleInterest(interest: string) {
     setInterests((selected) =>
@@ -66,7 +70,7 @@ export default function Signup() {
         email: email.trim(),
         password,
         options: {
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo,
           data: {
             full_name: fullName.trim(),
             username: username.trim(),
@@ -84,13 +88,15 @@ export default function Signup() {
       }
 
       if (data.session) {
-        navigate("/", { replace: true });
+        navigate("/signup/complete", { replace: true });
         return;
       }
 
-      setSuccess(
-        "Your account is ready. Check your email to confirm your address, then sign in."
-      );
+      if (data.user?.identities?.length === 0) {
+        setError("An account with this email already exists. Sign in or reset your password instead.");
+        return;
+      }
+      setSuccess(`We sent a confirmation link to ${email.trim()}. Check your inbox and verify your email to finish signing up.`);
     } catch (signupFailure) {
       setError(
         signupFailure instanceof Error
@@ -99,6 +105,24 @@ export default function Signup() {
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function resendConfirmation() {
+    setResending(true);
+    setError("");
+    try {
+      const { error: resendError } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim(),
+        options: { emailRedirectTo },
+      });
+      if (resendError) throw resendError;
+      setSuccess(`A new confirmation link was sent to ${email.trim()}.`);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not resend the confirmation email.");
+    } finally {
+      setResending(false);
     }
   }
 
@@ -123,6 +147,11 @@ export default function Signup() {
               Sign up
             </h1>
           </header>
+          {searchParams.get("verification") === "required" && (
+            <p role="alert" className="mb-5 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+              Verify your email address before continuing to Hermes.
+            </p>
+          )}
 
           <form onSubmit={handleSignup} className="space-y-6">
             <fieldset className="space-y-4">
@@ -308,9 +337,12 @@ export default function Signup() {
               </p>
             )}
             {success && (
-              <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">
-                {success}
-              </p>
+              <div role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">
+                <p>{success}</p>
+                <button type="button" onClick={() => void resendConfirmation()} disabled={resending} className="mt-2 min-h-10 font-semibold underline disabled:opacity-60">
+                  {resending ? "Sending..." : "Resend confirmation email"}
+                </button>
+              </div>
             )}
 
             <button

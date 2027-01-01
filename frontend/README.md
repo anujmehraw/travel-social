@@ -29,13 +29,19 @@ variable; redeploy the frontend after changing the API origin. API requests
 fail with a clear error if it is missing instead of silently targeting
 localhost. The API must allow the frontend's origin via `FRONTEND_ORIGIN`.
 
-In the Supabase dashboard, enable Email authentication and set the site's URL
-and allowed redirect URLs to include both local Vite URLs
-(`http://localhost:5173` and `http://127.0.0.1:5173`) and your deployed
-frontend URL. The confirmation link returns to the origin currently open in
-the browser, so keep the Vite server running while testing local signup. If
-email confirmation is enabled, new users must confirm their address before
-they can sign in.
+In the Supabase dashboard, enable Email authentication. Set the Site URL to
+`https://hermesheart.vercel.app` and add these exact allowed redirect URLs:
+
+- `https://hermesheart.vercel.app/auth/callback`
+- `http://localhost:5173/auth/callback`
+- `http://127.0.0.1:5173/auth/callback`
+
+Add Vercel Preview callback URLs explicitly if preview deployments need email
+verification. Keep the local Vite server running while testing local signup.
+The confirmation email template must use Supabase's `{{ .ConfirmationURL }}`
+so Auth verifies the token and returns to `/auth/callback`. New users remain
+blocked from protected app routes and API calls until their email is
+confirmed; verification sends them to the signup completion page.
 
 Signup saves the name, username, date of birth, location, interests, and bio as
 Supabase Auth user metadata. The database signup trigger copies public profile
@@ -47,6 +53,11 @@ feed, profile, saved stories, notifications, travel rooms, or communities.
 The Express backend also needs its own `backend/.env` file; copy
 `backend/.env.example` and set `SUPABASE_URL` and `SUPABASE_ANON_KEY` there.
 The frontend's `VITE_` variables are not automatically loaded by Node.
+
+For an existing Supabase project, apply
+`../backend/supabase/migrations/20270101_profile_customization.sql` to add
+profile destinations, languages, travel preferences, social links, website,
+and visibility fields.
 
 ## Run locally
 

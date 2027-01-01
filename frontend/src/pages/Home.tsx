@@ -8,6 +8,8 @@ import ImageUploadField from "../components/ImageUploadField";
 import { apiRequest } from "../lib/api";
 import { uploadImage } from "../lib/uploads";
 
+const feedPageSize = 20;
+
 export default function Home() {
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
@@ -18,13 +20,21 @@ export default function Home() {
   const [location, setLocation] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMorePosts, setHasMorePosts] = useState(false);
+  const [nextCursor, setNextCursor] = useState<Pick<Post, "created_at" | "id"> | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const postSubmitting = useRef(false);
+  const loadingMoreRef = useRef(false);
 
   const loadPosts = useCallback(async () => {
     try {
-      setPosts(await apiRequest<Post[]>("/api/posts"));
+      const loaded = await apiRequest<Post[]>(`/api/posts?limit=${feedPageSize}`);
+      setPosts(loaded);
+      const lastPost = loaded.at(-1);
+      setNextCursor(lastPost ? { created_at: lastPost.created_at, id: lastPost.id } : null);
+      setHasMorePosts(loaded.length === feedPageSize);
       setError("");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not load travel stories.");
@@ -35,10 +45,13 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    apiRequest<Post[]>("/api/posts")
+    apiRequest<Post[]>(`/api/posts?limit=${feedPageSize}`)
       .then((loaded) => {
         if (active) {
           setPosts(loaded);
+          const lastPost = loaded.at(-1);
+          setNextCursor(lastPost ? { created_at: lastPost.created_at, id: lastPost.id } : null);
+          setHasMorePosts(loaded.length === feedPageSize);
           setError("");
         }
       })
@@ -59,6 +72,33 @@ export default function Home() {
       document.getElementById(`post-${targetPost}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   }, [posts, searchParams]);
+
+  async function loadMorePosts() {
+    if (loadingMoreRef.current || !hasMorePosts || !nextCursor) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      const params = new URLSearchParams({
+        limit: String(feedPageSize),
+        before_created_at: nextCursor.created_at,
+        before_id: nextCursor.id,
+      });
+      const loaded = await apiRequest<Post[]>(`/api/posts?${params}`);
+      setPosts((current) => {
+        const existingIds = new Set(current.map((post) => post.id));
+        return [...current, ...loaded.filter((post) => !existingIds.has(post.id))];
+      });
+      const lastPost = loaded.at(-1);
+      if (lastPost) setNextCursor({ created_at: lastPost.created_at, id: lastPost.id });
+      setHasMorePosts(loaded.length === feedPageSize);
+      setError("");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not load more travel stories.");
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }
 
   const filteredPosts = useMemo(
     () =>
@@ -185,7 +225,12 @@ export default function Home() {
 
         <div className="mt-4 space-y-3">
           {loading ? (
-            <p className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-500">Loading...</p>
+            <div className="animate-pulse rounded-2xl border border-stone-200 bg-white p-5" aria-label="Loading travel stories">
+              <div className="h-4 w-36 rounded bg-stone-200" />
+              <div className="mt-4 h-4 w-full rounded bg-stone-100" />
+              <div className="mt-2 h-4 w-2/3 rounded bg-stone-100" />
+              <div className="mt-4 h-44 rounded-xl bg-stone-100" />
+            </div>
           ) : filteredPosts.length ? (
             filteredPosts.map((post) => <PostCard key={post.id} post={post} onChanged={() => void loadPosts()} />)
           ) : (
@@ -199,6 +244,16 @@ export default function Home() {
             </div>
           )}
         </div>
+        {!loading && hasMorePosts && (
+          <button
+            type="button"
+            onClick={() => void loadMorePosts()}
+            disabled={loadingMore}
+            className="mt-5 min-h-11 w-full rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-700 transition hover:border-[#75477d] hover:text-[#512c58] disabled:opacity-60"
+          >
+            {loadingMore ? "Loading stories..." : "Load more stories"}
+          </button>
+        )}
       </section>
 
       <aside className="hidden space-y-5 xl:block">

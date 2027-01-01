@@ -96,6 +96,10 @@ app.use("/api", async (req, res, next) => {
     res.status(401).json({ error: "The access token is invalid or expired." });
     return;
   }
+  if (data.user.email && !data.user.email_confirmed_at) {
+    res.status(403).json({ error: "Verify your email address before using Hermes." });
+    return;
+  }
 
   req.supabase = supabase;
   req.userId = data.user.id;
@@ -239,6 +243,35 @@ function optionalBoolean(body: Record<string, unknown>, key: string): boolean | 
   return value;
 }
 
+function stringArray(
+  body: Record<string, unknown>,
+  key: string,
+  maxItems: number,
+  maxLength: number
+): string[] {
+  const value = body[key];
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > maxItems ||
+    value.some((item) => typeof item !== "string" || item.trim().length > maxLength)) {
+    throw new ApiError(400, `${key} must be an array of at most ${maxItems} strings of up to ${maxLength} characters.`);
+  }
+  return [...new Set(value.map((item: string) => item.trim()).filter(Boolean))];
+}
+
+function socialLinks(body: Record<string, unknown>): Record<string, string> {
+  const value = body.social_links;
+  if (value === undefined || value === null) return {};
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new ApiError(400, "social_links must be an object of profile URLs.");
+  }
+  const links: Record<string, string> = {};
+  for (const key of ["instagram", "youtube", "tiktok", "x", "facebook", "linkedin"]) {
+    const url = optionalUrl(value as Record<string, unknown>, key);
+    if (url) links[key] = url;
+  }
+  return links;
+}
+
 function throwOnDatabaseError(
   error: { code?: string; message: string } | null
 ): void {
@@ -277,11 +310,53 @@ function throwOnDatabaseError(
 }
 
 app.get("/api/posts", async (req, res) => {
-  const { data, error } = await getSupabase(req)
+  function queryInteger(name: string, fallback: number, max: number) {
+    const raw = req.query[name];
+    if (raw === undefined) return fallback;
+    if (typeof raw !== "string" || !/^\d+$/.test(raw)) {
+      throw new ApiError(400, `${name} must be a non-negative integer.`);
+    }
+    const value = Number(raw);
+    if (!Number.isSafeInteger(value) || value > max) {
+      throw new ApiError(400, `${name} must be at most ${max}.`);
+    }
+    return value;
+  }
+  const limit = queryInteger("limit", 50, 50);
+  const offset = queryInteger("offset", 0, 1_000_000);
+  const cursorCreatedAt = req.query.before_created_at;
+  const cursorId = req.query.before_id;
+  if ((cursorCreatedAt === undefined) !== (cursorId === undefined)) {
+    throw new ApiError(400, "before_created_at and before_id must be supplied together.");
+  }
+  let beforeCreatedAt: string | null = null;
+  if (cursorCreatedAt !== undefined || cursorId !== undefined) {
+    if (
+      typeof cursorCreatedAt !== "string" ||
+      !Number.isFinite(Date.parse(cursorCreatedAt)) ||
+      typeof cursorId !== "string" ||
+      !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(cursorId)
+    ) {
+      throw new ApiError(400, "The post cursor is invalid.");
+    }
+    beforeCreatedAt = new Date(cursorCreatedAt).toISOString();
+  }
+  if (limit < 1) {
+    throw new ApiError(400, "limit must be at least 1.");
+  }
+  let query = getSupabase(req)
     .from("post_feed")
     .select("*")
     .order("created_at", { ascending: false })
-    .limit(50);
+    .order("id", { ascending: false });
+  if (beforeCreatedAt && typeof cursorId === "string") {
+    query = query
+      .or(`created_at.lt.${beforeCreatedAt},and(created_at.eq.${beforeCreatedAt},id.lt.${cursorId})`)
+      .limit(limit);
+  } else {
+    query = query.range(offset, offset + limit - 1);
+  }
+  const { data, error } = await query;
   throwOnDatabaseError(error);
   res.json(await signPrivateCommunityImages(req, data));
 });
@@ -930,7 +1005,19 @@ app.get("/api/profiles/:userId", async (req, res) => {
       currentProfile = data;
     }
   }
-  const [postsResult, postCountResult, followersResult, followingResult, followResult, membershipsResult] =
+  const viewerId = getUserId(req);
+  const isOwnProfile = userId === viewerId;
+  const [
+    postsResult,
+    postCountResult,
+    followersResult,
+    followingResult,
+    followResult,
+    membershipsResult,
+    commentsResult,
+    savedPostsResult,
+    communityMembershipsResult,
+  ] =
     await Promise.all([
       supabase
         .from("post_feed")
@@ -960,6 +1047,25 @@ app.get("/api/profiles/:userId", async (req, res) => {
         .from("room_members")
         .select("room_id")
         .eq("user_id", userId),
+      supabase
+        .from("comment_feed")
+        .select("id, post_id, content, created_at")
+        .eq("author_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(30),
+      isOwnProfile
+        ? supabase
+          .from("saved_posts")
+          .select("post_id, created_at")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(30)
+        : Promise.resolve({ data: [], error: null }),
+      supabase
+        .from("community_members")
+        .select("community_id")
+        .eq("user_id", userId)
+        .limit(100),
     ]);
   throwOnDatabaseError(postsResult.error);
   throwOnDatabaseError(postCountResult.error);
@@ -967,6 +1073,9 @@ app.get("/api/profiles/:userId", async (req, res) => {
   throwOnDatabaseError(followingResult.error);
   throwOnDatabaseError(followResult.error);
   throwOnDatabaseError(membershipsResult.error);
+  throwOnDatabaseError(commentsResult.error);
+  throwOnDatabaseError(savedPostsResult.error);
+  throwOnDatabaseError(communityMembershipsResult.error);
   if (!currentProfile) {
     throw new ApiError(404, "Profile not found.");
   }
@@ -980,7 +1089,6 @@ app.get("/api/profiles/:userId", async (req, res) => {
     : { data: [], error: null };
   throwOnDatabaseError(roomsError);
 
-  const viewerId = getUserId(req);
   const [friendshipsResult, outgoingRequestResult, incomingRequestResult] = await Promise.all([
     supabase
       .from("friend_requests")
@@ -1018,7 +1126,29 @@ app.get("/api/profiles/:userId", async (req, res) => {
       .order("display_name")
     : { data: [], error: null };
   throwOnDatabaseError(friendProfilesError);
+  const savedPostIds = (savedPostsResult.data ?? []).map((savedPost) => savedPost.post_id);
+  const communityIds = (communityMembershipsResult.data ?? []).map((membership) => membership.community_id);
+  const [savedPostsQuery, communitiesQuery] = await Promise.all([
+    savedPostIds.length
+      ? supabase.from("post_feed").select("*").in("id", savedPostIds)
+      : Promise.resolve({ data: [], error: null }),
+    communityIds.length
+      ? supabase.from("communities").select("id, slug, name, city").in("id", communityIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  throwOnDatabaseError(savedPostsQuery.error);
+  throwOnDatabaseError(communitiesQuery.error);
+  const savedOrder = new Map(savedPostIds.map((id, index) => [id, index]));
+  const savedPosts = (savedPostsQuery.data ?? [])
+    .sort((left, right) => (savedOrder.get(left.id) ?? 0) - (savedOrder.get(right.id) ?? 0));
   const acceptedFriend = friendIds.includes(viewerId);
+  if (
+    userId !== viewerId &&
+    (currentProfile.profile_visibility === "private" ||
+      (currentProfile.profile_visibility === "friends" && !acceptedFriend))
+  ) {
+    throw new ApiError(403, "This profile is only visible to its owner or accepted friends.");
+  }
   const relationship = userId === viewerId
     ? { status: "self", request_id: null }
     : acceptedFriend
@@ -1039,6 +1169,9 @@ app.get("/api/profiles/:userId", async (req, res) => {
     joined_rooms: joinedRooms ?? [],
     friends: friendProfiles ?? [],
     friends_count: friendIds.length,
+    comments: commentsResult.data ?? [],
+    saved_posts: await signPrivateCommunityImages(req, savedPosts),
+    joined_communities: communitiesQuery.data ?? [],
     relationship,
   });
 });
@@ -1049,12 +1182,14 @@ app.put("/api/profile", async (req, res) => {
   if (!/^[a-z0-9_]{3,30}$/.test(username)) {
     throw new ApiError(400, "username must contain 3-30 lowercase letters, numbers, or underscores.");
   }
-  const interests = body.interests;
-  if (interests !== undefined &&
-    (!Array.isArray(interests) ||
-      interests.length > 30 ||
-      interests.some((interest) => typeof interest !== "string" || interest.length > 40))) {
-    throw new ApiError(400, "interests must be an array of at most 30 strings of up to 40 characters.");
+  const travelExperience = body.travel_experience;
+  if (travelExperience !== undefined && travelExperience !== null &&
+    !["beginner", "intermediate", "experienced", "expert"].includes(String(travelExperience))) {
+    throw new ApiError(400, "travel_experience must be beginner, intermediate, experienced, or expert.");
+  }
+  const profileVisibility = body.profile_visibility ?? "public";
+  if (!["public", "friends", "private"].includes(String(profileVisibility))) {
+    throw new ApiError(400, "profile_visibility must be public, friends, or private.");
   }
   const profile = {
     user_id: getUserId(req),
@@ -1064,7 +1199,14 @@ app.put("/api/profile", async (req, res) => {
     location: optionalString(body, "location", 120),
     avatar_url: optionalUrl(body, "avatar_url"),
     cover_url: optionalUrl(body, "cover_url"),
-    interests: interests ?? [],
+    interests: stringArray(body, "interests", 30, 40),
+    favorite_destinations: stringArray(body, "favorite_destinations", 30, 80),
+    languages_spoken: stringArray(body, "languages_spoken", 20, 60),
+    travel_experience: travelExperience ?? null,
+    travel_style: optionalString(body, "travel_style", 120),
+    social_links: socialLinks(body),
+    website_url: optionalUrl(body, "website_url"),
+    profile_visibility: profileVisibility,
     updated_at: new Date().toISOString(),
   };
   const { data, error } = await getSupabase(req)
